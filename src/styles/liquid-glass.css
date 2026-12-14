@@ -753,3 +753,12 @@ body {
   gap: 8px;
   align-items: center;
 }
+
+.cloud-sync-notice {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--lg-bg-control);
+  font-size: 12.5px;
+  line-height: 1.55;
+}

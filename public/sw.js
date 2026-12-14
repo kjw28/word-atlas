@@ -4,7 +4,7 @@
  * - Hashed assets & media (/assets/*, /atlas/(img|thumb|audio)/*): Cache-First
  * - Same-origin audio Range requests: cached full response -> 206 Partial Content
  */
-const VERSION = "atlas-v3";
+const VERSION = "atlas-v4";
 const PREFIX = "atlas-";
 const SHELL = `${VERSION}-shell`;
 const DATA = `${VERSION}-data`;
@@ -134,6 +134,7 @@ async function handleAudioRange(event, req, cacheName) {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
+  if (req.headers.has("authorization")) return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith("/local/")) return;
@@ -169,7 +170,7 @@ self.addEventListener("fetch", (event) => {
   // 2. Dataset JSON, wordlists, and unhashed root metadata: Stale-While-Revalidate.
   const isRevalidate =
     /\/atlas\/(index\.json|entries\/[^/]+\.json)$/.test(url.pathname) ||
-    /\/(wordlists\/|manifest\.webmanifest$|favicon\.svg$)/.test(url.pathname);
+    /\/(wordlists\/|manifest\.webmanifest$|favicon\.svg$|theme-init\.js$)/.test(url.pathname);
   if (isRevalidate) {
     event.respondWith(
       caches.open(DATA).then(async (cache) => {

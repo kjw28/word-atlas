@@ -15,7 +15,7 @@ import { Practice } from "./pages/Practice";
 import { Today } from "./pages/Today";
 import { cue } from "./lib/sound";
 import { store, useStore } from "./store/store";
-import { isApplyingRemoteSync, loadSyncConfig, recordDeckDeletion, syncWithGist } from "./store/sync";
+import { getEffectiveToken, isApplyingRemoteSync, isSyncUnlocked, loadSyncConfig, recordDeckDeletion, subscribeSyncConfig, syncWithGist } from "./store/sync";
 import { LiquidTabBar } from "./ui/LiquidTabBar";
 import { EntryView } from "./ui/EntryView";
 import { AmbienceController, AmbiencePicker } from "./ui/Ambience";
@@ -121,9 +121,23 @@ export default function App() {
     let inflight = false;
     let pending = false;
     let debounceTimer: number | undefined;
-    const runSync = () => {
+    const canAutoSync = () => {
       const cfg = loadSyncConfig();
-      if (!cfg.autoSync || !cfg.token || !cfg.gistId) return;
+      if (cfg.securityMode === "strict" || !cfg.autoSync || !cfg.gistId) return null;
+      if (!getEffectiveToken(cfg) || !isSyncUnlocked(cfg)) return null;
+      return cfg;
+    };
+    const cancelPending = () => {
+      pending = false;
+      window.clearTimeout(debounceTimer);
+      debounceTimer = undefined;
+    };
+    const runSync = () => {
+      const cfg = canAutoSync();
+      if (!cfg) {
+        cancelPending();
+        return;
+      }
       if (inflight) {
         pending = true;
         return;
@@ -134,21 +148,28 @@ export default function App() {
         .catch(() => {})
         .finally(() => {
           inflight = false;
-          if (pending) {
+          if (pending && canAutoSync()) {
             pending = false;
             debounceTimer = window.setTimeout(runSync, 2000);
+          } else {
+            pending = false;
           }
         });
     };
     const scheduleSync = () => {
       if (isApplyingRemoteSync()) return;
-      const cfg = loadSyncConfig();
-      if (!cfg.autoSync || !cfg.token || !cfg.gistId) return;
+      if (!canAutoSync()) {
+        cancelPending();
+        return;
+      }
       window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(runSync, 4000);
     };
     runSync();
     const unsub = store.subscribe(scheduleSync);
+    const unsubSync = subscribeSyncConfig(() => {
+      if (!canAutoSync()) cancelPending();
+    });
     const onVis = () => {
       if (document.visibilityState === "visible") runSync();
       else if (document.visibilityState === "hidden") {
@@ -159,7 +180,8 @@ export default function App() {
     document.addEventListener("visibilitychange", onVis);
     return () => {
       unsub();
-      window.clearTimeout(debounceTimer);
+      unsubSync();
+      cancelPending();
       document.removeEventListener("visibilitychange", onVis);
     };
   }, [open, decksLoaded, handleDecksSynced]);

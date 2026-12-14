@@ -1,9 +1,33 @@
+import { webcrypto } from "node:crypto";
+if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CustomDeckRecord } from "../atlas/custom";
+import { encryptPayload, MIN_KDF_ITERATIONS, SyncCryptoError } from "./crypto";
 import type { CardState } from "./srs";
-import { defaultSettings, emptyProgress, type ActiveSession } from "./store";
-import { mergeCustomDecks, mergeCustomDecksWithAliases, mergeLearningSettings, mergeProgress, mergeSession } from "./sync";
+import { defaultSettings, emptyProgress, store, type ActiveSession } from "./store";
+import {
+  assertTrustedGitHubApiUrl,
+  assertTrustedRawUrl,
+  disconnectSync,
+  ENCRYPTED_GIST_FILENAME,
+  getEffectivePassphrase,
+  getEffectiveToken,
+  LEGACY_GIST_FILENAME,
+  loadSyncConfig,
+  lockEncryption,
+  mergeCustomDecks,
+  mergeCustomDecksWithAliases,
+  mergeLearningSettings,
+  mergeProgress,
+  mergeSession,
+  migratePlaintextGistToEncrypted,
+  saveSyncConfig,
+  SYNC_CONFIG_KEY,
+  SyncError,
+  syncWithGist,
+  validateGistId,
+} from "./sync";
 
 const mkCard = (seen: number, last: number, reps: number): CardState => ({
   due: last + 86400_000,
@@ -18,6 +42,38 @@ const mkCard = (seen: number, last: number, reps: number): CardState => ({
   last,
   seen,
 });
+
+function installMockStorage() {
+  const map = new Map<string, string>();
+  const mock = {
+    get length() {
+      return map.size;
+    },
+    key(i: number) {
+      return [...map.keys()][i] ?? null;
+    },
+    getItem(k: string) {
+      return map.has(k) ? map.get(k)! : null;
+    },
+    setItem(k: string, v: string) {
+      map.set(k, String(v));
+    },
+    removeItem(k: string) {
+      map.delete(k);
+    },
+    clear() {
+      map.clear();
+    },
+  };
+  const prev = (globalThis as { localStorage?: unknown }).localStorage;
+  (globalThis as { localStorage?: unknown }).localStorage = mock;
+  return {
+    map,
+    restore() {
+      (globalThis as { localStorage?: unknown }).localStorage = prev;
+    },
+  };
+}
 
 test("mergeProgress keeps newer card per word and unions bookmarks, known, days, and revlog", () => {
   const local = {
@@ -93,7 +149,250 @@ test("mergeLearningSettings adopts newer startLevel, dailyNew, and canonical dat
   assert.equal(patch?.dataset, "custom:awl-570");
   assert.equal("theme" in (patch ?? {}), false);
 
-  // Older remote does not overwrite newer local settings
   const stale = mergeLearningSettings(local, 5000, remote, 2000);
   assert.equal(stale.patch, null);
+});
+
+test("URL and Gist ID validators block path traversal, non-HTTPS, and untrusted hosts", () => {
+  assert.equal(validateGistId("a1b2c3d4e5f60718"), "a1b2c3d4e5f60718");
+  assert.throws(() => validateGistId("../users/evil"), SyncError);
+  assert.throws(() => validateGistId("short"), SyncError);
+  assert.throws(() => validateGistId("zzzzzzzzzzzzzzzz"), SyncError);
+
+  assert.equal(assertTrustedGitHubApiUrl("https://api.github.com/gists"), "https://api.github.com/gists");
+  assert.equal(
+    assertTrustedGitHubApiUrl("https://api.github.com/gists/a1b2c3d4e5f60718"),
+    "https://api.github.com/gists/a1b2c3d4e5f60718",
+  );
+  assert.throws(() => assertTrustedGitHubApiUrl("http://api.github.com/gists"), SyncError);
+  assert.throws(() => assertTrustedGitHubApiUrl("https://evil.example/gists"), SyncError);
+  assert.throws(() => assertTrustedGitHubApiUrl("https://api.github.com/user"), SyncError);
+
+  assert.equal(
+    assertTrustedRawUrl("https://gist.githubusercontent.com/user/a1b2c3d4/raw/file.json"),
+    "https://gist.githubusercontent.com/user/a1b2c3d4/raw/file.json",
+  );
+  assert.throws(() => assertTrustedRawUrl("http://gist.githubusercontent.com/a"), SyncError);
+  assert.throws(() => assertTrustedRawUrl("https://evil.example/raw.json"), SyncError);
+});
+
+test("security modes (strict / safe / convenient) and disconnectSync isolate persistence cleanly", () => {
+  const ls = installMockStorage();
+  try {
+    disconnectSync();
+
+    // Strict mode: neither token nor passphrase is persisted in localStorage
+    saveSyncConfig({
+      token: "ghp_testtoken1234567890",
+      gistId: "a1b2c3d4e5f60718",
+      autoSync: true,
+      securityMode: "strict",
+      encryptionEnabled: true,
+      passphrase: "my-secret-passphrase",
+    });
+    const rawStrict = JSON.parse(ls.map.get(SYNC_CONFIG_KEY) || "{}");
+    assert.equal(rawStrict.token, undefined);
+    assert.equal(rawStrict.passphrase, undefined);
+    assert.equal(rawStrict.autoSync, false);
+    assert.equal(getEffectiveToken(), "ghp_testtoken1234567890");
+    assert.equal(getEffectivePassphrase(), "my-secret-passphrase");
+
+    // Safe mode: token persisted, passphrase memory-only
+    saveSyncConfig({
+      token: "ghp_testtoken1234567890",
+      gistId: "a1b2c3d4e5f60718",
+      autoSync: true,
+      securityMode: "safe",
+      encryptionEnabled: true,
+      passphrase: "my-secret-passphrase",
+    });
+    const rawSafe = JSON.parse(ls.map.get(SYNC_CONFIG_KEY) || "{}");
+    assert.equal(rawSafe.token, "ghp_testtoken1234567890");
+    assert.equal(rawSafe.passphrase, undefined);
+    lockEncryption();
+    assert.equal(getEffectivePassphrase(), "");
+
+    // Disconnect removes localStorage key completely & wipes memory
+    disconnectSync();
+    assert.equal(ls.map.has(SYNC_CONFIG_KEY), false);
+    assert.equal(getEffectiveToken(), "");
+    assert.equal(getEffectivePassphrase(), "");
+    assert.equal(loadSyncConfig().token, "");
+  } finally {
+    disconnectSync();
+    ls.restore();
+  }
+});
+
+test("encrypted sync enforces anti-downgrade, never leaks token, and aborts without data loss on wrong passphrase", async () => {
+  const ls = installMockStorage();
+  const origFetch = globalThis.fetch;
+  try {
+    disconnectSync();
+    store.progress(() => ({
+      ...emptyProgress("word-atlas-open"),
+      cards: { local_word: mkCard(1000, 2000, 1) },
+    }));
+
+    const remotePlain = JSON.stringify({
+      app: "word-atlas-sync",
+      version: 1,
+      updatedAt: 5000,
+      datasets: {
+        "word-atlas-open": {
+          ...emptyProgress("word-atlas-open"),
+          cards: { remote_word: mkCard(3000, 4000, 2) },
+        },
+      },
+      customDecks: [],
+    });
+    const remoteEncrypted = await encryptPayload(remotePlain, "correct-passphrase-1", MIN_KDF_ITERATIONS);
+
+    let patchCalled = 0;
+    const seenFetchOpts: RequestInit[] = [];
+    let uploadedBody = "";
+
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      seenFetchOpts.push(init ?? {});
+      if (init?.method === "PATCH" || init?.method === "POST") {
+        patchCalled++;
+        uploadedBody = String(init.body ?? "");
+        return new Response(JSON.stringify({ id: "abcdef1234567890" }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          id: "abcdef1234567890",
+          files: {
+            [ENCRYPTED_GIST_FILENAME]: { content: JSON.stringify(remoteEncrypted) },
+          },
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const baseCfg = {
+      token: "ghp_secret_never_upload_123456",
+      gistId: "abcdef1234567890",
+      autoSync: false,
+      securityMode: "safe" as const,
+      encryptionEnabled: false, // Even if local flag is false, remote encrypted MUST block downgrade!
+    };
+
+    // 1. Empty passphrase -> blocked, zero PATCH, local progress untouched
+    await assert.rejects(
+      () => syncWithGist({ ...baseCfg, passphrase: "" }, undefined, { kdfIterations: MIN_KDF_ITERATIONS }),
+      (e: unknown) => e instanceof SyncError && e.code === "ENCRYPTED_DOWNGRADE_BLOCKED",
+    );
+    assert.equal(patchCalled, 0);
+    assert.ok(store.get().progress.cards.local_word);
+
+    // 2. Wrong passphrase -> SyncCryptoError, zero PATCH, local progress untouched
+    await assert.rejects(
+      () => syncWithGist({ ...baseCfg, passphrase: "wrong-passphrase" }, undefined, { kdfIterations: MIN_KDF_ITERATIONS }),
+      (e: unknown) => e instanceof SyncCryptoError && e.code === "WRONG_PASSPHRASE_OR_TAMPERED",
+    );
+    assert.equal(patchCalled, 0);
+    assert.ok(store.get().progress.cards.local_word);
+
+    // 3. Correct passphrase -> succeeds, merges both cards, uploads ciphertext only, zero Token in body
+    const res = await syncWithGist(
+      { ...baseCfg, passphrase: "correct-passphrase-1" },
+      undefined,
+      { kdfIterations: MIN_KDF_ITERATIONS },
+    );
+    assert.equal(res.encrypted, true);
+    assert.equal(patchCalled, 1);
+    assert.ok(store.get().progress.cards.local_word);
+    assert.ok(store.get().progress.cards.remote_word);
+    assert.equal(uploadedBody.includes("ghp_secret_never_upload_123456"), false);
+    assert.equal(uploadedBody.includes("local_word"), false);
+    assert.equal(uploadedBody.includes('"public":false'), true);
+
+    // Verify fetch hardening options on every request
+    for (const opt of seenFetchOpts) {
+      assert.equal(opt.credentials, "omit");
+      assert.equal(opt.referrerPolicy, "no-referrer");
+      assert.equal(opt.redirect, "error");
+    }
+  } finally {
+    disconnectSync();
+    globalThis.fetch = origFetch;
+    ls.restore();
+  }
+});
+
+test("migratePlaintextGistToEncrypted creates brand-new Secret Gist, never modifies old Gist, verifies decryption, and exports secret-free backup", async () => {
+  const ls = installMockStorage();
+  const origFetch = globalThis.fetch;
+  try {
+    disconnectSync();
+    const oldGistId = "1111111122222222";
+    const newGistId = "9999999988888888";
+    const legacyEnvelope = {
+      app: "word-atlas-sync",
+      version: 1,
+      updatedAt: 7000,
+      datasets: {
+        "word-atlas-open": {
+          ...emptyProgress("word-atlas-open"),
+          cards: { legacy_word: mkCard(1000, 7000, 3) },
+        },
+      },
+      customDecks: [],
+    };
+
+    const gists: Record<string, { files: Record<string, { content: string }> }> = {
+      [oldGistId]: {
+        files: { [LEGACY_GIST_FILENAME]: { content: JSON.stringify(legacyEnvelope) } },
+      },
+    };
+    const methods: string[] = [];
+
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      methods.push(`${method} ${url}`);
+      if (method === "POST" && url === "https://api.github.com/gists") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        assert.equal(body.public, false);
+        assert.ok(body.files[ENCRYPTED_GIST_FILENAME]);
+        gists[newGistId] = { files: body.files };
+        return new Response(JSON.stringify({ id: newGistId }), { status: 201 });
+      }
+      if (method === "GET") {
+        const id = url.split("/").pop()!;
+        const hit = gists[id];
+        if (!hit) return new Response("not found", { status: 404 });
+        return new Response(JSON.stringify({ id, files: hit.files }), { status: 200 });
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    }) as typeof fetch;
+
+    const mig = await migratePlaintextGistToEncrypted(
+      {
+        token: "ghp_mig_token_1234567890",
+        gistId: oldGistId,
+        autoSync: false,
+        securityMode: "safe",
+        encryptionEnabled: true,
+      },
+      "new-e2ee-passphrase-2026",
+      undefined,
+      { kdfIterations: MIN_KDF_ITERATIONS },
+    );
+
+    assert.equal(mig.oldGistId, oldGistId);
+    assert.equal(mig.newGistId, newGistId);
+    assert.equal(mig.verified, true);
+    assert.equal(methods.some((m) => m.startsWith("PATCH") || m.startsWith("DELETE")), false);
+    assert.equal(mig.backupJson.includes("ghp_mig_token_1234567890"), false);
+    assert.equal(mig.backupJson.includes("new-e2ee-passphrase-2026"), false);
+    assert.equal(mig.backupJson.includes("legacy_word"), true);
+    assert.equal(loadSyncConfig().gistId, newGistId);
+    assert.equal(loadSyncConfig().encryptionEnabled, true);
+  } finally {
+    disconnectSync();
+    globalThis.fetch = origFetch;
+    ls.restore();
+  }
 });
