@@ -34,7 +34,7 @@ export function CustomDecks({
   const [pasteName, setPasteName] = useState("");
   const [pasteText, setPasteText] = useState("");
 
-  const importParsed = async (rawText: string, defaultName: string, filename?: string) => {
+  const importParsed = async (rawText: string, defaultName: string, filename?: string, fixedId?: string) => {
     if (!openAtlas) return;
     const { suggestedName, items } = parseWordList(rawText, filename);
     if (!items.length) {
@@ -42,10 +42,11 @@ export function CustomDecks({
       return;
     }
     const name = (defaultName || suggestedName).trim() || "自定义词书";
+    const existingByName = decks.find((d) => d.name.trim().toLowerCase() === name.toLowerCase());
     const record: CustomDeckRecord = {
-      id: createDeckId(name),
+      id: fixedId || existingByName?.id || createDeckId(name),
       name,
-      createdAt: Date.now(),
+      createdAt: existingByName?.createdAt ?? Date.now(),
       items,
     };
     const { matched, customOnly } = buildCustomAtlas(record, openAtlas);
@@ -87,7 +88,7 @@ export function CustomDecks({
       const res = await fetch(`${base}/wordlists/awl-570.csv`);
       if (!res.ok) throw new Error(`词表加载失败（${res.status}）`);
       const text = await res.text();
-      await importParsed(text, "Academic Word List (AWL)", "awl-570.csv");
+      await importParsed(text, "Academic Word List (AWL)", "awl-570.csv", "custom:awl-570");
     } catch (e) {
       toast(`导入 AWL 失败：${e instanceof Error ? e.message : String(e)}`, "warn");
     } finally {

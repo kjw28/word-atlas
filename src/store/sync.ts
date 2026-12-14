@@ -7,7 +7,9 @@ import {
   REVLOG_MAX,
   sanitizeProgress,
   sanitizeSettings,
+  SETTINGS_TS_KEY,
   store,
+  type ActiveSession,
   type DayStat,
   type Progress,
   type RevLogEntry,
@@ -16,8 +18,10 @@ import {
 } from "./store";
 
 const SYNC_CONFIG_KEY = "word-atlas:gist-sync:v1";
+const DELETED_DECKS_KEY = "word-atlas:deleted-decks:v1";
 const GIST_FILENAME = "word-atlas-sync.json";
 const PROGRESS_PREFIX = "word-atlas:v2:";
+const AWL_CANONICAL_ID = "custom:awl-570";
 
 export interface GistSyncConfig {
   token: string;
@@ -26,13 +30,29 @@ export interface GistSyncConfig {
   lastSyncedAt?: number;
 }
 
+export interface SyncedLearningSettings {
+  dailyNew: number;
+  startLevel: number;
+  retention: number;
+  accent: Settings["accent"];
+  spell: boolean;
+  dataset: Settings["dataset"];
+}
+
 export interface SyncEnvelope {
   app: "word-atlas-sync";
   version: 1;
   updatedAt: number;
+  settingsUpdatedAt?: number;
   datasets: Record<string, Progress>;
   customDecks: CustomDeckRecord[];
+  deletedDecks?: Record<string, number>;
   settings?: Partial<Settings>;
+}
+
+let applyingRemoteSync = false;
+export function isApplyingRemoteSync() {
+  return applyingRemoteSync;
 }
 
 export function loadSyncConfig(): GistSyncConfig {
@@ -59,17 +79,81 @@ export function saveSyncConfig(cfg: GistSyncConfig) {
   }
 }
 
+function loadSettingsTs(): number {
+  try {
+    const n = Number(localStorage.getItem(SETTINGS_TS_KEY) || "0");
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveSettingsTs(ts: number) {
+  try {
+    localStorage.setItem(SETTINGS_TS_KEY, String(ts));
+  } catch {
+    /* ignore */
+  }
+}
+
+function loadDeletedDecks(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(DELETED_DECKS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveDeletedDecks(map: Record<string, number>) {
+  try {
+    localStorage.setItem(DELETED_DECKS_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Record a deck deletion tombstone so two-way sync propagates deletions instead of resurrecting decks. */
+export function recordDeckDeletion(id: string, at = Date.now()) {
+  const map = loadDeletedDecks();
+  map[id] = at;
+  saveDeletedDecks(map);
+}
+
 /* ---------- lossless two-way merge ---------- */
 
 function cardFreshness(c: CardState): number {
   return Math.max(c.last ?? 0, c.seen);
 }
 
+function sessionProgressRank(s: ActiveSession): number {
+  return (s.finished ? 1_000_000 : 0) + s.index * 100 + Object.keys(s.graded).length * 10 + (s.pending ? 1 : 0);
+}
+
+/**
+ * Merge in-progress learning sessions across devices so a learner can pause mid-session
+ * on Mac and continue from the exact same step on iPhone.
+ */
+export function mergeSession(local: ActiveSession | null, remote: ActiveSession | null): ActiveSession | null {
+  if (!local) return remote;
+  if (!remote) return local;
+  if (local.id === remote.id) {
+    return sessionProgressRank(local) >= sessionProgressRank(remote) ? local : remote;
+  }
+  // Different sessions: keep the more recently started one
+  return local.started >= remote.started ? local : remote;
+}
+
 export function mergeProgress(local: Progress, remote: Progress): Progress {
   const datasetId = local.datasetId || remote.datasetId;
   const out = emptyProgress(datasetId);
 
-  // 1. Cards: keep the more recently reviewed state per word
   const allIds = new Set([...Object.keys(local.cards), ...Object.keys(remote.cards)]);
   for (const id of allIds) {
     const a = local.cards[id];
@@ -84,7 +168,6 @@ export function mergeProgress(local: Progress, remote: Progress): Progress {
     }
   }
 
-  // 2. Days: max per metric so neither device's study count is lost
   const allDays = new Set([...Object.keys(local.days), ...Object.keys(remote.days)]);
   for (const d of allDays) {
     const a: DayStat | undefined = local.days[d];
@@ -101,20 +184,16 @@ export function mergeProgress(local: Progress, remote: Progress): Progress {
     }
   }
 
-  // 3. Bookmarks & Known: union
   out.bookmarks = [...new Set([...local.bookmarks, ...remote.bookmarks])].slice(0, 20000);
   const known = [...new Set([...(local.known ?? []), ...(remote.known ?? [])])].slice(0, 20000);
   if (known.length) out.known = known;
 
-  // 4. Mistakes: union preserving most recent order
   out.mistakes = [...new Set([...local.mistakes, ...remote.mistakes])].slice(0, 300);
 
-  // 5. Typing rounds: dedupe by timestamp
   const typingMap = new Map<number, TypingRound>();
   for (const t of [...remote.typing, ...local.typing]) typingMap.set(t.at, t);
   out.typing = [...typingMap.values()].sort((a, b) => a.at - b.at).slice(-500);
 
-  // 6. Revlog: dedupe by (id, at)
   const revMap = new Map<string, RevLogEntry>();
   for (const r of [...(remote.revlog ?? []), ...(local.revlog ?? [])]) {
     revMap.set(`${r.id}:${r.at}`, r);
@@ -122,19 +201,82 @@ export function mergeProgress(local: Progress, remote: Progress): Progress {
   const revlog = [...revMap.values()].sort((a, b) => a.at - b.at).slice(-REVLOG_MAX);
   if (revlog.length) out.revlog = revlog;
 
-  // Keep local active session intact
-  out.session = local.session;
+  out.session = mergeSession(local.session, remote.session);
   return out;
 }
 
-export function mergeCustomDecks(local: CustomDeckRecord[], remote: CustomDeckRecord[]): CustomDeckRecord[] {
-  const map = new Map<string, CustomDeckRecord>();
-  for (const d of remote) map.set(d.id, d);
-  for (const d of local) {
-    const prev = map.get(d.id);
-    if (!prev || d.createdAt >= prev.createdAt) map.set(d.id, d);
+export function mergeLearningSettings(
+  local: Settings,
+  localTs: number,
+  remote: Partial<Settings> | undefined,
+  remoteTs: number,
+  idAliases: Record<string, string> = {},
+): { patch: Partial<Settings> | null; effectiveTs: number } {
+  if (!remote || remoteTs <= localTs) {
+    const mapped = idAliases[local.dataset];
+    return {
+      patch: mapped && mapped !== local.dataset ? { dataset: mapped } : null,
+      effectiveTs: Math.max(localTs, remoteTs),
+    };
   }
-  return [...map.values()].sort((a, b) => b.createdAt - a.createdAt);
+  const clean = sanitizeSettings({ ...local, ...remote });
+  const mappedDataset = idAliases[clean.dataset] ?? clean.dataset;
+  return {
+    patch: {
+      dailyNew: clean.dailyNew,
+      startLevel: clean.startLevel,
+      retention: clean.retention,
+      accent: clean.accent,
+      spell: clean.spell,
+      dataset: mappedDataset,
+    },
+    effectiveTs: remoteTs,
+  };
+}
+
+function isAwlDeck(d: CustomDeckRecord): boolean {
+  const n = d.name.trim().toLowerCase();
+  return d.id === AWL_CANONICAL_ID || n === "academic word list (awl)" || n === "awl" || n === "awl 570";
+}
+
+export function mergeCustomDecksWithAliases(
+  local: CustomDeckRecord[],
+  remote: CustomDeckRecord[],
+  deleted: Record<string, number> = {},
+): { decks: CustomDeckRecord[]; idAliases: Record<string, string> } {
+  const byId = new Map<string, CustomDeckRecord>();
+  for (const d of [...remote, ...local]) {
+    const delAt = deleted[d.id];
+    if (delAt && delAt >= d.createdAt) continue;
+    const prev = byId.get(d.id);
+    if (!prev || d.createdAt >= prev.createdAt) byId.set(d.id, d);
+  }
+
+  const byName = new Map<string, CustomDeckRecord>();
+  const idAliases: Record<string, string> = {};
+
+  const sorted = [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
+  for (const d of sorted) {
+    const nameKey = isAwlDeck(d) ? "__awl__" : d.name.trim().toLowerCase();
+    const targetId = isAwlDeck(d) ? AWL_CANONICAL_ID : d.id;
+    const existing = byName.get(nameKey);
+    if (!existing) {
+      if (d.id !== targetId) idAliases[d.id] = targetId;
+      byName.set(nameKey, { ...d, id: targetId });
+    } else {
+      idAliases[d.id] = existing.id;
+      if (d.items.length > existing.items.length) {
+        byName.set(nameKey, { ...existing, items: d.items });
+      }
+    }
+  }
+
+  const decks = [...byName.values()].sort((a, b) => b.createdAt - a.createdAt);
+  return { decks, idAliases };
+}
+
+export function mergeCustomDecks(local: CustomDeckRecord[], remote: CustomDeckRecord[]): CustomDeckRecord[] {
+  return mergeCustomDecksWithAliases(local, remote).decks;
 }
 
 /* ---------- collect & apply across all datasets ---------- */
@@ -161,7 +303,7 @@ async function readDatasetProgress(datasetId: string): Promise<Progress> {
 
 async function writeDatasetProgress(datasetId: string, progress: Progress) {
   const key = `${PROGRESS_PREFIX}${datasetId}`;
-  const clean = { ...progress, session: store.get().progress.datasetId === datasetId ? store.get().progress.session : null };
+  const clean: Progress = { ...progress, datasetId };
   try {
     localStorage.setItem(key, JSON.stringify(clean));
   } catch {
@@ -223,8 +365,10 @@ async function fetchRemoteEnvelope(token: string, gistId: string): Promise<SyncE
     app: "word-atlas-sync",
     version: 1,
     updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now(),
+    settingsUpdatedAt: typeof parsed.settingsUpdatedAt === "number" ? parsed.settingsUpdatedAt : parsed.updatedAt,
     datasets: parsed.datasets && typeof parsed.datasets === "object" ? parsed.datasets : {},
     customDecks: Array.isArray(parsed.customDecks) ? parsed.customDecks : [],
+    deletedDecks: parsed.deletedDecks && typeof parsed.deletedDecks === "object" ? parsed.deletedDecks : {},
     settings: parsed.settings,
   };
 }
@@ -260,7 +404,7 @@ export interface SyncResult {
   decksChanged: boolean;
 }
 
-/** Two-way lossless sync with a private GitHub Gist. */
+/** Two-way lossless sync with a private GitHub Gist (progress, sessions, learning settings, and custom decks). */
 export async function syncWithGist(
   cfg: GistSyncConfig,
   onDecksUpdated?: (decks: CustomDeckRecord[]) => void,
@@ -274,57 +418,85 @@ export async function syncWithGist(
     remote = await fetchRemoteEnvelope(token, cfg.gistId.trim());
   }
 
-  const localDecks = await loadCustomDecks();
-  const mergedDecks = remote ? mergeCustomDecks(localDecks, remote.customDecks) : localDecks;
-  const decksChanged = JSON.stringify(mergedDecks) !== JSON.stringify(localDecks);
-  if (decksChanged) {
-    await saveCustomDecks(mergedDecks);
-    onDecksUpdated?.(mergedDecks);
+  applyingRemoteSync = true;
+  try {
+    const mergedDeleted: Record<string, number> = { ...(remote?.deletedDecks ?? {}) };
+    for (const [id, ts] of Object.entries(loadDeletedDecks())) {
+      if (!mergedDeleted[id] || ts > mergedDeleted[id]) mergedDeleted[id] = ts;
+    }
+    saveDeletedDecks(mergedDeleted);
+
+    const localDecks = await loadCustomDecks();
+    const { decks: mergedDecks, idAliases } = mergeCustomDecksWithAliases(localDecks, remote?.customDecks ?? [], mergedDeleted);
+    const decksChanged = JSON.stringify(mergedDecks) !== JSON.stringify(localDecks);
+    if (decksChanged) {
+      await saveCustomDecks(mergedDecks);
+      onDecksUpdated?.(mergedDecks);
+    }
+
+    // Merge core learning settings (startLevel, dailyNew, retention, accent, spell, dataset)
+    const localSettings = store.get().settings;
+    const localTs = loadSettingsTs();
+    const remoteTs = remote?.settingsUpdatedAt ?? remote?.updatedAt ?? 0;
+    const { patch: settingsPatch, effectiveTs } = mergeLearningSettings(localSettings, localTs, remote?.settings, remoteTs, idAliases);
+    if (settingsPatch) {
+      store.settings(settingsPatch);
+      saveSettingsTs(effectiveTs);
+    }
+
+    const localIds = await collectLocalDatasetIds(localDecks);
+    const rawAllIds = new Set<string>([...localIds, ...mergedDecks.map((d) => d.id), ...Object.keys(remote?.datasets ?? {})]);
+
+    const mergedDatasets: Record<string, Progress> = {};
+    for (const rawId of rawAllIds) {
+      const canonicalId = idAliases[rawId] ?? rawId;
+      if (mergedDeleted[canonicalId] && !mergedDecks.some((d) => d.id === canonicalId)) continue;
+      const localP = await readDatasetProgress(rawId);
+      const remoteRaw = remote?.datasets?.[rawId];
+      const combined = remoteRaw ? mergeProgress(localP, sanitizeProgress(remoteRaw, canonicalId)) : { ...localP, datasetId: canonicalId };
+      mergedDatasets[canonicalId] = mergedDatasets[canonicalId]
+        ? mergeProgress(mergedDatasets[canonicalId], combined)
+        : { ...combined, datasetId: canonicalId };
+    }
+
+    let totalCards = 0;
+    for (const [id, prog] of Object.entries(mergedDatasets)) {
+      totalCards += Object.keys(prog.cards).length;
+      await writeDatasetProgress(id, prog);
+    }
+
+    const now = Date.now();
+    const s = store.get().settings;
+    const finalSettingsTs = effectiveTs || now;
+    const envelope: SyncEnvelope = {
+      app: "word-atlas-sync",
+      version: 1,
+      updatedAt: now,
+      settingsUpdatedAt: finalSettingsTs,
+      datasets: mergedDatasets,
+      customDecks: mergedDecks,
+      deletedDecks: mergedDeleted,
+      settings: {
+        dailyNew: s.dailyNew,
+        startLevel: s.startLevel,
+        retention: s.retention,
+        accent: s.accent,
+        spell: s.spell,
+        dataset: s.dataset,
+      },
+    };
+
+    const finalGistId = await uploadEnvelope(token, cfg.gistId.trim(), envelope);
+    saveSyncConfig({ ...cfg, token, gistId: finalGistId, lastSyncedAt: now });
+
+    return {
+      gistId: finalGistId,
+      syncedAt: now,
+      totalCards,
+      deckCount: mergedDecks.length,
+      decksChanged,
+    };
+  } finally {
+    applyingRemoteSync = false;
   }
-
-  const localIds = await collectLocalDatasetIds(mergedDecks);
-  const allIds = new Set<string>([...localIds, ...Object.keys(remote?.datasets ?? {})]);
-  const mergedDatasets: Record<string, Progress> = {};
-  let totalCards = 0;
-
-  for (const id of allIds) {
-    const localP = await readDatasetProgress(id);
-    const remoteRaw = remote?.datasets?.[id];
-    const mergedP = remoteRaw ? mergeProgress(localP, sanitizeProgress(remoteRaw, id)) : localP;
-    mergedDatasets[id] = { ...mergedP, session: null };
-    totalCards += Object.keys(mergedP.cards).length;
-    await writeDatasetProgress(id, mergedP);
-  }
-
-  // Merge non-device-specific settings gently if local is un-onboarded
-  if (remote?.settings && !store.get().settings.onboarded) {
-    const s = sanitizeSettings(remote.settings);
-    store.settings({ dailyNew: s.dailyNew, retention: s.retention, accent: s.accent });
-  }
-
-  const now = Date.now();
-  const envelope: SyncEnvelope = {
-    app: "word-atlas-sync",
-    version: 1,
-    updatedAt: now,
-    datasets: mergedDatasets,
-    customDecks: mergedDecks,
-    settings: {
-      dailyNew: store.get().settings.dailyNew,
-      retention: store.get().settings.retention,
-      accent: store.get().settings.accent,
-      spell: store.get().settings.spell,
-    },
-  };
-
-  const finalGistId = await uploadEnvelope(token, cfg.gistId.trim(), envelope);
-  saveSyncConfig({ ...cfg, token, gistId: finalGistId, lastSyncedAt: now });
-
-  return {
-    gistId: finalGistId,
-    syncedAt: now,
-    totalCards,
-    deckCount: mergedDecks.length,
-    decksChanged,
-  };
 }

@@ -9,7 +9,7 @@ import { closeWord, currentLocation, go, openWord, useLocation, type Route } fro
 import { Today } from "./pages/Today";
 import { cue } from "./lib/sound";
 import { store, useStore } from "./store/store";
-import { loadSyncConfig, syncWithGist } from "./store/sync";
+import { isApplyingRemoteSync, loadSyncConfig, recordDeckDeletion, syncWithGist } from "./store/sync";
 import { LiquidTabBar } from "./ui/LiquidTabBar";
 import { EntryView } from "./ui/EntryView";
 import { AmbienceController, AmbiencePicker } from "./ui/Ambience";
@@ -82,6 +82,7 @@ export default function App() {
   }, []);
 
   const handleDeleteDeck = useCallback(async (id: string) => {
+    recordDeckDeletion(id);
     setCustomDecks((prev) => {
       const next = prev.filter((d) => d.id !== id);
       void saveCustomDecks(next);
@@ -99,22 +100,49 @@ export default function App() {
   useEffect(() => {
     if (!open || !decksLoaded) return;
     let inflight = false;
-    const tryAutoSync = () => {
+    let pending = false;
+    let debounceTimer: number | undefined;
+    const runSync = () => {
       const cfg = loadSyncConfig();
-      if (!cfg.autoSync || !cfg.token || !cfg.gistId || inflight) return;
+      if (!cfg.autoSync || !cfg.token || !cfg.gistId) return;
+      if (inflight) {
+        pending = true;
+        return;
+      }
       inflight = true;
+      pending = false;
       void syncWithGist(cfg, handleDecksSynced)
         .catch(() => {})
         .finally(() => {
           inflight = false;
+          if (pending) {
+            pending = false;
+            debounceTimer = window.setTimeout(runSync, 2000);
+          }
         });
     };
-    tryAutoSync();
+    const scheduleSync = () => {
+      if (isApplyingRemoteSync()) return;
+      const cfg = loadSyncConfig();
+      if (!cfg.autoSync || !cfg.token || !cfg.gistId) return;
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(runSync, 4000);
+    };
+    runSync();
+    const unsub = store.subscribe(scheduleSync);
     const onVis = () => {
-      if (document.visibilityState === "visible") tryAutoSync();
+      if (document.visibilityState === "visible") runSync();
+      else if (document.visibilityState === "hidden") {
+        window.clearTimeout(debounceTimer);
+        runSync();
+      }
     };
     document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
+    return () => {
+      unsub();
+      window.clearTimeout(debounceTimer);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [open, decksLoaded, handleDecksSynced]);
 
   useEffect(() => {

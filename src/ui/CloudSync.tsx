@@ -91,7 +91,7 @@ export function CloudSync({ onDecksUpdated }: { onDecksUpdated: (decks: CustomDe
       </div>
 
       <label className="field toggle" style={{ marginBottom: 12 }}>
-        <b>打开页面 / 切回前台时自动同步</b>
+        <b>学习进度与设置自动无感同步</b>
         <input type="checkbox" role="switch" checked={cfg.autoSync} onChange={(e) => update({ autoSync: e.target.checked })} />
         <span className="switch" aria-hidden="true" />
       </label>

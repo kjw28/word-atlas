@@ -107,6 +107,7 @@ export const dayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const SETTINGS_KEY = "word-atlas:settings";
+export const SETTINGS_TS_KEY = "word-atlas:settings-ts";
 const progressKey = (id: string) => `word-atlas:v2:${id}`;
 
 function read<T>(key: string): T | null {
@@ -376,6 +377,11 @@ export const store = {
   settings(patch: Partial<Settings>) {
     writeGen++;
     state = { ...state, settings: { ...state.settings, ...patch } };
+    try {
+      localStorage.setItem(SETTINGS_TS_KEY, String(Date.now()));
+    } catch {
+      /* ignore */
+    }
     emit();
     scheduleSave();
   },
