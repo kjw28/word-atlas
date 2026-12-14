@@ -4,12 +4,14 @@ type VTDocument = Document & {
   startViewTransition?: (cb: () => void) => { ready?: Promise<void>; finished: Promise<void> };
 };
 
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const isMobileSheet = () =>
+  typeof matchMedia !== "undefined" && (matchMedia("(max-width: 819px)").matches || matchMedia("(pointer: coarse)").matches);
 
 /** Run a DOM-changing update inside a View Transition when the browser supports it. */
 export function transition(update: () => void) {
   const d = document as VTDocument;
-  if (!d.startViewTransition || reduced()) {
+  if (!d.startViewTransition || reduced() || isMobileSheet()) {
     update();
     return;
   }
@@ -18,10 +20,10 @@ export function transition(update: () => void) {
   t.finished.catch(() => {});
 }
 
-/** Morph an element (e.g. a gallery tile's illustration) into the word card. */
+/** Morph an element (e.g. a gallery tile's illustration) into the word card (desktop only; mobile uses spring Sheet). */
 export function morphFrom(el: HTMLElement | null | undefined, update: () => void) {
   const d = document as VTDocument;
-  if (!el || !d.startViewTransition || reduced()) {
+  if (!el || !d.startViewTransition || reduced() || isMobileSheet()) {
     update();
     return;
   }

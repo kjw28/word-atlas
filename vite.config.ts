@@ -108,6 +108,7 @@ export default defineConfig({
         manualChunks(id) {
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "vendor-react";
           if (/node_modules\/ts-fsrs\//.test(id)) return "vendor-fsrs";
+          if (/node_modules\/(motion|framer-motion)\//.test(id)) return "vendor-motion";
         },
       },
     },

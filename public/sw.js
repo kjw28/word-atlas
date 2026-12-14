@@ -1,10 +1,10 @@
 /* Word Atlas offline cache:
- * - Navigate: Network-First (only navigate falls back to app shell `./`)
- * - Dataset JSON (index.json & entries/*.json): Stale-While-Revalidate
+ * - Navigate: Network-First (cache: no-cache) so GitHub Pages updates land immediately on iOS PWA
+ * - Dataset JSON & wordlists (index.json, entries/*.json, wordlists/*): Stale-While-Revalidate
  * - Hashed assets & media (/assets/*, /atlas/(img|thumb|audio)/*): Cache-First
  * - Same-origin audio Range requests: cached full response -> 206 Partial Content
  */
-const VERSION = "atlas-v2";
+const VERSION = "atlas-v3";
 const PREFIX = "atlas-";
 const SHELL = `${VERSION}-shell`;
 const DATA = `${VERSION}-data`;
@@ -15,6 +15,12 @@ const TRIM_INTERVAL = 40;
 let mediaWrites = 0;
 
 self.addEventListener("install", () => self.skipWaiting());
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -53,7 +59,6 @@ async function putSafe(name, req, res) {
       }
     }
   } catch {
-    // QuotaExceededError or private-mode cache failure: shed oldest media entries if needed.
     if (name === MEDIA) await trim(MEDIA, Math.floor(MAX_MEDIA * 0.75));
   }
 }
@@ -141,12 +146,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 1. Navigation: Network-First with app-shell fallback ONLY for navigate requests.
+  // 1. Navigation: Network-First with cache: "no-cache" so standalone iOS PWA
+  //    always fetches fresh index.html referencing current hashed chunks.
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: "no-cache" })
         .then((res) => {
-          if (res.ok && res.type === "basic") {
+          if (res.ok && res.status === 200 && res.type === "basic") {
             event.waitUntil(putSafe(SHELL, req, res.clone()));
           }
           return res;
@@ -160,14 +166,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. Dataset JSON (index.json & entries/*.json): Stale-While-Revalidate; never return HTML.
-  const isData = /\/atlas\/(index\.json|entries\/[^/]+\.json)$/.test(url.pathname);
-  if (isData) {
+  // 2. Dataset JSON, wordlists, and unhashed root metadata: Stale-While-Revalidate.
+  const isRevalidate =
+    /\/atlas\/(index\.json|entries\/[^/]+\.json)$/.test(url.pathname) ||
+    /\/(wordlists\/|manifest\.webmanifest$|favicon\.svg$)/.test(url.pathname);
+  if (isRevalidate) {
     event.respondWith(
       caches.open(DATA).then(async (cache) => {
         const cached = await cache.match(req);
         const network = fetch(req).then((res) => {
-          if (res.ok && res.type === "basic") {
+          if (res.ok && res.status === 200 && res.type === "basic") {
             event.waitUntil(putSafe(DATA, req, res.clone()));
           }
           return res;
@@ -182,14 +190,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Cache-First for Vite hashed /assets/*, /atlas/(img|thumb|audio)/*, and static files.
+  // 3. Cache-First for Vite hashed /assets/*, /atlas/(img|thumb|audio)/*, and brand media.
   const cacheName = /\/atlas\/(img|thumb|audio)\//.test(url.pathname) ? MEDIA : SHELL;
   event.respondWith(
     caches.match(req).then(
       (hit) =>
         hit ||
         fetch(req).then((res) => {
-          if (res.ok && res.type === "basic") {
+          if (res.ok && res.status === 200 && res.type === "basic") {
             event.waitUntil(putSafe(cacheName, req, res.clone()));
           }
           return res;

@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { transition } from "./motion";
 
 export type Route =
   | { page: "today" }
@@ -8,6 +7,14 @@ export type Route =
   | { page: "practice" }
   | { page: "me" }
   | { page: "about" };
+
+export type PrimaryTab = "today" | "atlas" | "practice" | "me";
+
+export const PRIMARY_TABS: readonly PrimaryTab[] = ["today", "atlas", "practice", "me"];
+
+export function isPrimaryTab(page: Route["page"]): page is PrimaryTab {
+  return page === "today" || page === "atlas" || page === "practice" || page === "me";
+}
 
 export interface Location {
   route: Route;
@@ -30,7 +37,13 @@ export function parse(hash: string): Location {
   const seg = path.split("/").filter(Boolean);
   let route: Route = { page: "today" };
   if (seg[0] === "atlas")
-    route = { page: "atlas", topic: params.get("topic") || undefined, level: params.get("level") || undefined, q: params.get("q") || undefined, view: params.get("view") || undefined };
+    route = {
+      page: "atlas",
+      topic: params.get("topic") || undefined,
+      level: params.get("level") || undefined,
+      q: params.get("q") || undefined,
+      view: params.get("view") || undefined,
+    };
   else if (seg[0] === "learn") route = { page: "learn" };
   else if (seg[0] === "practice") route = { page: "practice" };
   else if (seg[0] === "me") route = { page: "me" };
@@ -56,19 +69,20 @@ let loc: Location = typeof location !== "undefined" ? parse(location.hash) : { r
 let latestHref = href(loc.route, loc.word);
 const subs = new Set<() => void>();
 
+function commit(next: Location) {
+  loc = next;
+  subs.forEach((f) => f());
+}
+
 function syncLocation() {
   const next = parse(location.hash);
   const nextHref = href(next.route, next.word);
   if (nextHref === latestHref) return;
   latestHref = nextHref;
-  const pageChange = next.route.page !== loc.route.page;
-  const update = () => {
-    loc = next;
-    subs.forEach((f) => f());
-  };
-  // Crossfade between pages; the word sheet animates on its own.
-  if (pageChange && !next.word) transition(update);
-  else update();
+  // Instant synchronous commit: primary tabs switch immediately with zero
+  // full-screen ViewTransition crossfade/ghosting; secondary routes animate
+  // inside App Shell via Motion.
+  commit(next);
 }
 
 if (typeof window !== "undefined") {
@@ -90,14 +104,7 @@ export function go(route: Route, word?: string | null, replace = false) {
   latestHref = h;
   if (replace) history.replaceState(null, "", h);
   else history.pushState(null, "", h);
-  const next = parse(h);
-  const pageChange = next.route.page !== loc.route.page;
-  const update = () => {
-    loc = next;
-    subs.forEach((f) => f());
-  };
-  if (pageChange && !replace) transition(update);
-  else update();
+  commit(parse(h));
 }
 
 export const openWord = (id: string) => go(loc.route, id);

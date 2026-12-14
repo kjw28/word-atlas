@@ -41,7 +41,9 @@ export function Today({ paused = false }: { paused?: boolean }) {
   const settings = useStore((s) => s.settings);
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => {
+    if (paused) return;
     const refresh = () => setTick(Date.now());
+    refresh();
     const id = window.setInterval(refresh, 60_000);
     const onVis = () => {
       if (document.visibilityState === "visible") refresh();
@@ -51,7 +53,7 @@ export function Today({ paused = false }: { paused?: boolean }) {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, []);
+  }, [paused]);
   const plan = useMemo(() => todayPlan(atlas, progress, settings, tick), [atlas, progress, settings, tick]);
   // Warm the first cards of today's journey so the session opens instantly.
   const firstIds = [...plan.due.slice(0, 4), ...plan.fresh.slice(0, 6)].join(",");

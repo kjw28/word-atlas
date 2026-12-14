@@ -72,6 +72,7 @@ export function Galaxy({
 
   useEffect(() => {
     pausedRef.current = paused;
+    if (!paused) engine.current?.resize();
     syncRunRef.current?.();
   }, [paused]);
 
@@ -101,7 +102,12 @@ export function Galaxy({
       sync();
     });
     io.observe(cv);
+    const onPageShow = () => {
+      eng.resize();
+      sync();
+    };
     document.addEventListener("visibilitychange", sync);
+    window.addEventListener("pageshow", onPageShow);
     if (mode === "full") {
       eng.onFrame = () => {
         const box = labels.current;
@@ -125,6 +131,7 @@ export function Galaxy({
       ro.disconnect();
       io.disconnect();
       document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("pageshow", onPageShow);
       eng.destroy();
       engine.current = null;
     };

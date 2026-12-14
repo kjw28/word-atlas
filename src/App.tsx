@@ -1,11 +1,17 @@
 import { BookOpen, ChevronLeft, ChevronRight, Compass, Github, Keyboard, Moon, Search, Sun, User } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from "motion/react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AtlasContext, useAtlas, useEntry } from "./atlas/context";
 import { buildCustomAtlas, isCustomDatasetId, loadCustomDecks, saveCustomDecks, type CustomDeckRecord } from "./atlas/custom";
 import { loadOpenAtlas, loadPrivateAtlas } from "./atlas/data";
 import type { Atlas } from "./atlas/types";
 import { REPO_URL } from "./config";
-import { closeWord, currentLocation, go, openWord, useLocation, type Route } from "./lib/router";
+import { closeWord, currentLocation, go, isPrimaryTab, openWord, useLocation, type PrimaryTab, type Route } from "./lib/router";
+import { EASE_FADE, SPRING_ROUTE, TAP_SCALE_ICON } from "./lib/springs";
+import { useViewportSync } from "./lib/viewport";
+import { AtlasPage } from "./pages/Atlas";
+import { Me } from "./pages/Me";
+import { Practice } from "./pages/Practice";
 import { Today } from "./pages/Today";
 import { cue } from "./lib/sound";
 import { store, useStore } from "./store/store";
@@ -19,15 +25,17 @@ import { Sheet } from "./ui/Sheet";
 import { shouldShowSplash } from "./ui/splashState";
 import { Toasts } from "./ui/Toast";
 
-const AtlasPage = lazy(() => import("./pages/Atlas").then((m) => ({ default: m.AtlasPage })));
 const About = lazy(() => import("./pages/About").then((m) => ({ default: m.About })));
 const Learn = lazy(() => import("./pages/Learn").then((m) => ({ default: m.Learn })));
-const Me = lazy(() => import("./pages/Me").then((m) => ({ default: m.Me })));
 const Onboarding = lazy(() => import("./pages/Onboarding").then((m) => ({ default: m.Onboarding })));
-const Practice = lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
 const Splash = lazy(() => import("./ui/Splash").then((m) => ({ default: m.Splash })));
 
-const NAV: { page: Route["page"]; label: string; icon: typeof Compass }[] = [
+const MemoToday = memo(Today);
+const MemoAtlas = memo(AtlasPage);
+const MemoPractice = memo(Practice);
+const MemoMe = memo(Me);
+
+const NAV: { page: PrimaryTab; label: string; icon: typeof Compass }[] = [
   { page: "today", label: "今日", icon: Compass },
   { page: "atlas", label: "图鉴", icon: BookOpen },
   { page: "practice", label: "练习", icon: Keyboard },
@@ -40,8 +48,18 @@ function useTheme() {
     const root = document.documentElement;
     if (theme === "system") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", theme);
-    const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0D1120" : "#F6F1E7");
+    const applyMeta = () => {
+      const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+      const bg = dark ? "#0D1120" : "#F6F1E7";
+      root.style.backgroundColor = bg;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
+    };
+    applyMeta();
+    if (theme === "system") {
+      const mq = matchMedia("(prefers-color-scheme: dark)");
+      mq.addEventListener("change", applyMeta);
+      return () => mq.removeEventListener("change", applyMeta);
+    }
   }, [theme]);
   return theme;
 }
@@ -55,6 +73,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const dataset = useStore((s) => s.settings.dataset);
   useTheme();
+  useViewportSync();
 
   useEffect(() => {
     loadCustomDecks().then(
@@ -182,9 +201,20 @@ export default function App() {
       </div>
     );
   return (
-    <AtlasContext.Provider value={atlas}>
-      <Shell privateAvailable={!!priv} openAtlas={open} customDecks={customDecks} onAddDeck={handleAddDeck} onDeleteDeck={handleDeleteDeck} onDecksSynced={handleDecksSynced} />
-    </AtlasContext.Provider>
+    <LazyMotion features={domAnimation} strict>
+      <MotionConfig reducedMotion="user">
+        <AtlasContext.Provider value={atlas}>
+          <Shell
+            privateAvailable={!!priv}
+            openAtlas={open}
+            customDecks={customDecks}
+            onAddDeck={handleAddDeck}
+            onDeleteDeck={handleDeleteDeck}
+            onDecksSynced={handleDecksSynced}
+          />
+        </AtlasContext.Provider>
+      </MotionConfig>
+    </LazyMotion>
   );
 }
 
@@ -206,9 +236,24 @@ function Shell({
   const { route, word } = useLocation();
   const onboarded = useStore((s) => s.settings.onboarded);
   const theme = useStore((s) => s.settings.theme);
+  const reduced = useReducedMotion();
   const [palette, setPalette] = useState(false);
   const [splash, setSplash] = useState(shouldShowSplash);
   const focus = route.page === "learn";
+  const isSecondary = route.page === "learn" || route.page === "about";
+
+  // Mount only the initial primary tab on cold start; mount other tabs lazily on first visit.
+  const [visited, setVisited] = useState<Partial<Record<PrimaryTab, boolean>>>(() => ({
+    [isPrimaryTab(route.page) ? route.page : "today"]: true,
+  }));
+
+  const lastAtlasRoute = useRef<Extract<Route, { page: "atlas" }>>({ page: "atlas" });
+  if (route.page === "atlas") lastAtlasRoute.current = route;
+
+  const paneRefs = useRef<Partial<Record<PrimaryTab, HTMLDivElement | null>>>({});
+  const paneScrollRef = useRef<Partial<Record<PrimaryTab, number>>>({});
+  const winScrollRef = useRef<Record<string, number>>({});
+  const prevPage = useRef<Route["page"]>(route.page);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -227,35 +272,95 @@ function Shell({
   }, [focus]);
 
   useEffect(() => {
-    if (!word) window.scrollTo({ top: 0 });
-  }, [route.page]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (isPrimaryTab(route.page)) {
+      const page = route.page;
+      setVisited((v) => (v[page] ? v : { ...v, [page]: true }));
+    }
+  }, [route.page]);
+
+  // Synchronously preserve & restore independent scroll positions for both
+  // mobile (.tab-pane.scrollTop) and desktop (window.scrollY).
+  useLayoutEffect(() => {
+    const prev = prevPage.current;
+    if (prev !== route.page) {
+      const isMobile = typeof matchMedia !== "undefined" && matchMedia("(max-width: 819px)").matches;
+      if (isMobile) {
+        if (isPrimaryTab(route.page)) {
+          const el = paneRefs.current[route.page];
+          const saved = paneScrollRef.current[route.page] ?? 0;
+          if (el) el.scrollTop = saved;
+        }
+      } else {
+        winScrollRef.current[prev] = window.scrollY;
+        if (!word) {
+          const targetY = route.page === "learn" || route.page === "about" ? 0 : (winScrollRef.current[route.page] ?? 0);
+          window.scrollTo({ top: targetY, behavior: "instant" as ScrollBehavior });
+        }
+      }
+      prevPage.current = route.page;
+    }
+  }, [route.page, word]);
+
+  const onPaneScroll = useCallback((page: PrimaryTab) => {
+    const el = paneRefs.current[page];
+    if (el) paneScrollRef.current[page] = el.scrollTop;
+  }, []);
 
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
 
   return (
-    <div className={`app ${focus ? "is-focus" : ""}`}>
+    <div className={`app ${focus ? "is-focus" : ""} ${isSecondary ? "is-secondary" : ""}`}>
       {!focus && (
         <header className="topbar">
-          <a className="topbar-logo" href="#/" aria-label="词光 Word Atlas 首页">
+          <a
+            className="topbar-logo"
+            href="#/"
+            aria-label="词光 Word Atlas 首页"
+            onClick={(e) => {
+              e.preventDefault();
+              go({ page: "today" });
+            }}
+          >
             <Logo />
           </a>
           <nav className="topnav" aria-label="主导航">
             {NAV.map(({ page, label }) => (
-              <a key={page} href={page === "today" ? "#/" : `#/${page}`} className={route.page === page ? "is-on" : ""} aria-current={route.page === page ? "page" : undefined}>
+              <a
+                key={page}
+                href={page === "today" ? "#/" : `#/${page}`}
+                className={route.page === page ? "is-on" : ""}
+                aria-current={route.page === page ? "page" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  go({ page } as Route);
+                }}
+              >
                 {label}
               </a>
             ))}
           </nav>
           <div className="topbar-tools">
-            <button className="search-pill" onClick={() => setPalette(true)} aria-label="搜索单词">
+            <m.button
+              type="button"
+              className="search-pill"
+              onClick={() => setPalette(true)}
+              aria-label="搜索单词"
+              whileTap={reduced ? undefined : { scale: TAP_SCALE_ICON }}
+            >
               <Search size={17} />
               <span>搜索单词</span>
               <kbd>⌘K</kbd>
-            </button>
+            </m.button>
             <AmbiencePicker />
-            <button className="icon-btn" onClick={() => store.settings({ theme: dark ? "light" : "dark" })} aria-label={dark ? "切换到浅色" : "切换到深色"}>
+            <m.button
+              type="button"
+              className="icon-btn"
+              onClick={() => store.settings({ theme: dark ? "light" : "dark" })}
+              aria-label={dark ? "切换到浅色" : "切换到深色"}
+              whileTap={reduced ? undefined : { scale: TAP_SCALE_ICON }}
+            >
               {dark ? <Sun size={19} /> : <Moon size={19} />}
-            </button>
+            </m.button>
             <a className="icon-btn hide-sm" href="#/about" aria-label="关于与开源" title="关于与开源">
               <Github size={19} />
             </a>
@@ -264,20 +369,89 @@ function Shell({
       )}
 
       <main className="main" id="main">
-        <Suspense
-          fallback={
-            <div className="boot" aria-busy="true">
-              <span className="spinner" />
-            </div>
-          }
-        >
-          {route.page === "today" && <Today paused={splash} />}
-          {route.page === "atlas" && <AtlasPage route={route} />}
-          {route.page === "learn" && <Learn />}
-          {route.page === "practice" && <Practice />}
-          {route.page === "me" && <Me privateAvailable={privateAvailable} openAtlas={openAtlas} customDecks={customDecks} onAddDeck={onAddDeck} onDeleteDeck={onDeleteDeck} onDecksSynced={onDecksSynced} />}
-          {route.page === "about" && <About />}
-        </Suspense>
+        {visited.today && (
+          <div
+            ref={(el) => {
+              paneRefs.current.today = el;
+            }}
+            onScroll={() => onPaneScroll("today")}
+            className={`tab-pane ${route.page === "today" ? "is-active" : "is-hidden"}`}
+            aria-hidden={route.page !== "today"}
+            data-tab="today"
+          >
+            <MemoToday paused={splash || route.page !== "today"} />
+          </div>
+        )}
+        {visited.atlas && (
+          <div
+            ref={(el) => {
+              paneRefs.current.atlas = el;
+            }}
+            onScroll={() => onPaneScroll("atlas")}
+            className={`tab-pane ${route.page === "atlas" ? "is-active" : "is-hidden"}`}
+            aria-hidden={route.page !== "atlas"}
+            data-tab="atlas"
+          >
+            <MemoAtlas route={route.page === "atlas" ? route : lastAtlasRoute.current} active={route.page === "atlas" && !splash} />
+          </div>
+        )}
+        {visited.practice && (
+          <div
+            ref={(el) => {
+              paneRefs.current.practice = el;
+            }}
+            onScroll={() => onPaneScroll("practice")}
+            className={`tab-pane ${route.page === "practice" ? "is-active" : "is-hidden"}`}
+            aria-hidden={route.page !== "practice"}
+            data-tab="practice"
+          >
+            <MemoPractice active={route.page === "practice"} />
+          </div>
+        )}
+        {visited.me && (
+          <div
+            ref={(el) => {
+              paneRefs.current.me = el;
+            }}
+            onScroll={() => onPaneScroll("me")}
+            className={`tab-pane ${route.page === "me" ? "is-active" : "is-hidden"}`}
+            aria-hidden={route.page !== "me"}
+            data-tab="me"
+          >
+            <MemoMe
+              privateAvailable={privateAvailable}
+              openAtlas={openAtlas}
+              customDecks={customDecks}
+              onAddDeck={onAddDeck}
+              onDeleteDeck={onDeleteDeck}
+              onDecksSynced={onDecksSynced}
+            />
+          </div>
+        )}
+
+        <AnimatePresence mode="wait">
+          {isSecondary && (
+            <m.div
+              key={route.page}
+              className="secondary-pane"
+              initial={reduced ? { opacity: 0 } : { opacity: 0, x: 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, x: 18 }}
+              transition={reduced ? EASE_FADE : SPRING_ROUTE}
+            >
+              <Suspense
+                fallback={
+                  <div className="boot" aria-busy="true">
+                    <span className="spinner" />
+                  </div>
+                }
+              >
+                {route.page === "learn" && <Learn />}
+                {route.page === "about" && <About />}
+              </Suspense>
+            </m.div>
+          )}
+        </AnimatePresence>
       </main>
 
       {!focus && (

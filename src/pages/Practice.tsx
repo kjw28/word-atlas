@@ -28,7 +28,10 @@ const SOURCES: [Source, string][] = [
   ["path", "学习路线"],
 ];
 
-export function Practice() {
+export function Practice({ active = true }: { active?: boolean }) {
+  useEffect(() => {
+    if (!active) stopAudio();
+  }, [active]);
   const atlas = useAtlas();
   const progress = useStore((s) => s.progress);
   const startLevel = useStore((s) => s.settings.startLevel);

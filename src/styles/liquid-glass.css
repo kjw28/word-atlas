@@ -1,4 +1,385 @@
-/* iOS 26 Liquid Glass floating tab bar + specular glass surfaces */
+/* ==========================================================================
+   Word Atlas · iOS 26 Liquid Glass Design System & Persistent App Shell
+   Pure CSS glass simulation (layered specular highlights, directional rims,
+   backdrop blur & saturation) + mobile independent-scroll App Shell.
+   ========================================================================== */
+
+:root {
+  /* Liquid Glass material tokens — Light Theme */
+  --lg-blur: 24px;
+  --lg-blur-sm: 18px;
+  --lg-sat: 195%;
+  --lg-contrast: 1.04;
+
+  --lg-bg-topbar: rgba(246, 241, 231, 0.72);
+  --lg-bg-bar: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(249, 245, 238, 0.52) 52%,
+    rgba(242, 236, 226, 0.62) 100%
+  );
+  --lg-bg-surface: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(248, 243, 235, 0.78) 100%
+  );
+  --lg-bg-pill: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 255, 255, 0.58) 46%,
+    rgba(246, 240, 230, 0.76) 100%
+  );
+  --lg-bg-pill-drag: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(255, 255, 255, 0.78) 100%
+  );
+  --lg-bg-control: rgba(255, 255, 255, 0.58);
+  --lg-bg-control-hover: rgba(255, 255, 255, 0.82);
+
+  --lg-border: rgba(255, 255, 255, 0.72);
+  --lg-border-subtle: rgba(26, 32, 53, 0.08);
+  --lg-border-pill: rgba(255, 255, 255, 0.94);
+
+  --lg-shadow-bar:
+    0 12px 30px rgba(20, 24, 40, 0.13),
+    0 2px 6px rgba(20, 24, 40, 0.06),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.94),
+    inset 0 -1px 1.5px rgba(26, 32, 53, 0.08);
+  --lg-shadow-surface:
+    0 18px 46px rgba(20, 24, 40, 0.16),
+    0 2px 8px rgba(20, 24, 40, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --lg-shadow-pill:
+    0 4px 12px rgba(26, 32, 53, 0.09),
+    0 1px 2px rgba(26, 32, 53, 0.05),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 2.5px rgba(196, 87, 58, 0.1);
+  --lg-shadow-pill-drag:
+    0 8px 20px rgba(26, 32, 53, 0.14),
+    0 0 0 0.5px rgba(255, 255, 255, 0.85),
+    inset 0 2px 2.5px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 3.5px rgba(26, 32, 53, 0.1);
+
+  --lg-sheen: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.22) 45%,
+    rgba(255, 255, 255, 0) 74%
+  );
+  --lg-specular-top: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  --lg-specular-bottom: linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  --lg-scrim: rgba(16, 20, 34, 0.36);
+}
+
+/* Liquid Glass material tokens — Dark Theme (system & explicit) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --lg-sat: 185%;
+    --lg-contrast: 1.06;
+
+    --lg-bg-topbar: rgba(13, 17, 32, 0.68);
+    --lg-bg-bar: linear-gradient(
+      180deg,
+      rgba(38, 46, 74, 0.56) 0%,
+      rgba(22, 28, 48, 0.52) 54%,
+      rgba(16, 21, 38, 0.64) 100%
+    );
+    --lg-bg-surface: linear-gradient(
+      180deg,
+      rgba(32, 39, 64, 0.86) 0%,
+      rgba(20, 25, 44, 0.82) 100%
+    );
+    --lg-bg-pill: linear-gradient(
+      168deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.08) 48%,
+      rgba(255, 255, 255, 0.14) 100%
+    );
+    --lg-bg-pill-drag: linear-gradient(
+      168deg,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(255, 255, 255, 0.1) 50%,
+      rgba(255, 255, 255, 0.2) 100%
+    );
+    --lg-bg-control: rgba(255, 255, 255, 0.07);
+    --lg-bg-control-hover: rgba(255, 255, 255, 0.12);
+
+    --lg-border: rgba(255, 255, 255, 0.16);
+    --lg-border-subtle: rgba(255, 255, 255, 0.1);
+    --lg-border-pill: rgba(255, 255, 255, 0.28);
+
+    --lg-shadow-bar:
+      0 14px 34px rgba(0, 0, 0, 0.46),
+      0 2px 8px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+      inset 0 -1px 1.5px rgba(0, 0, 0, 0.36);
+    --lg-shadow-surface:
+      0 20px 52px rgba(0, 0, 0, 0.54),
+      0 2px 10px rgba(0, 0, 0, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    --lg-shadow-pill:
+      0 4px 14px rgba(0, 0, 0, 0.32),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.38),
+      inset 0 -1px 2.5px rgba(0, 0, 0, 0.28);
+    --lg-shadow-pill-drag:
+      0 10px 24px rgba(0, 0, 0, 0.44),
+      0 0 0 0.5px rgba(255, 255, 255, 0.36),
+      inset 0 2px 2.5px rgba(255, 255, 255, 0.5),
+      inset 0 -1.5px 3px rgba(0, 0, 0, 0.3);
+
+    --lg-sheen: radial-gradient(
+      circle at 50% 50%,
+      rgba(255, 255, 255, 0.32) 0%,
+      rgba(255, 255, 255, 0.1) 46%,
+      rgba(255, 255, 255, 0) 74%
+    );
+    --lg-specular-top: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    --lg-specular-bottom: linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    --lg-scrim: rgba(4, 6, 14, 0.58);
+  }
+}
+
+:root[data-theme="dark"] {
+  --lg-sat: 185%;
+  --lg-contrast: 1.06;
+
+  --lg-bg-topbar: rgba(13, 17, 32, 0.68);
+  --lg-bg-bar: linear-gradient(
+    180deg,
+    rgba(38, 46, 74, 0.56) 0%,
+    rgba(22, 28, 48, 0.52) 54%,
+    rgba(16, 21, 38, 0.64) 100%
+  );
+  --lg-bg-surface: linear-gradient(
+    180deg,
+    rgba(32, 39, 64, 0.86) 0%,
+    rgba(20, 25, 44, 0.82) 100%
+  );
+  --lg-bg-pill: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.08) 48%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  --lg-bg-pill-drag: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(255, 255, 255, 0.2) 100%
+  );
+  --lg-bg-control: rgba(255, 255, 255, 0.07);
+  --lg-bg-control-hover: rgba(255, 255, 255, 0.12);
+
+  --lg-border: rgba(255, 255, 255, 0.16);
+  --lg-border-subtle: rgba(255, 255, 255, 0.1);
+  --lg-border-pill: rgba(255, 255, 255, 0.28);
+
+  --lg-shadow-bar:
+    0 14px 34px rgba(0, 0, 0, 0.46),
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 1.5px rgba(0, 0, 0, 0.36);
+  --lg-shadow-surface:
+    0 20px 52px rgba(0, 0, 0, 0.54),
+    0 2px 10px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --lg-shadow-pill:
+    0 4px 14px rgba(0, 0, 0, 0.32),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -1px 2.5px rgba(0, 0, 0, 0.28);
+  --lg-shadow-pill-drag:
+    0 10px 24px rgba(0, 0, 0, 0.44),
+    0 0 0 0.5px rgba(255, 255, 255, 0.36),
+    inset 0 2px 2.5px rgba(255, 255, 255, 0.5),
+    inset 0 -1.5px 3px rgba(0, 0, 0, 0.3);
+
+  --lg-sheen: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(255, 255, 255, 0.1) 46%,
+    rgba(255, 255, 255, 0) 74%
+  );
+  --lg-specular-top: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  --lg-specular-bottom: linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  --lg-scrim: rgba(4, 6, 14, 0.58);
+}
+
+/* Automatic or user-selected reduced glass quality tier */
+:root[data-glass-quality="reduced"] {
+  --lg-blur: 10px;
+  --lg-blur-sm: 8px;
+  --lg-sat: 140%;
+}
+
+:root[data-glass-quality="reduced"] .liquid-sheen-clip {
+  display: none;
+}
+
+/* ==========================================================================
+   Persistent App Shell & Instant Keep-Alive Tab Panes
+   ========================================================================== */
+
+html {
+  background-color: var(--bg);
+}
+
+body {
+  background-color: var(--bg);
+}
+
+/* Instant tab swap: zero fade/opacity/scale/translate flicker on primary tabs */
+.tab-pane.is-hidden {
+  display: none;
+}
+
+.tab-pane.is-active {
+  display: block;
+}
+
+.tab-pane .page {
+  animation: none !important;
+}
+
+.secondary-pane {
+  width: 100%;
+}
+
+/* Mobile Persistent App Shell (< 820px): locked viewport + 4 independent scrollers */
+@media (max-width: 819px) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+    overflow: hidden;
+    height: 100svh;
+    height: 100dvh;
+    height: var(--app-h, 100dvh);
+  }
+
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .app {
+    height: 100%;
+    min-height: 0 !important;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 0 !important;
+  }
+
+  .app:not(.is-focus) {
+    --tab: calc(92px + env(safe-area-inset-bottom));
+    padding-bottom: 0 !important;
+  }
+
+  .topbar {
+    flex: 0 0 auto;
+    position: relative;
+    top: auto;
+    z-index: 30;
+    height: auto;
+    min-height: calc(54px + env(safe-area-inset-top));
+    padding: max(6px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 6px
+      max(14px, env(safe-area-inset-left));
+    background: var(--lg-bg-topbar);
+    backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+    -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+    border-bottom: 0.5px solid var(--lg-border-subtle);
+  }
+
+  .main {
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .tab-pane {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  .secondary-pane {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+  }
+
+  .app.is-focus .secondary-pane {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  /* Soft keyboard open: tuck floating tabbar smoothly so inputs stay clear */
+  html.is-kb-open .liquid-tabbar-wrap {
+    opacity: 0;
+    transform: translate3d(0, 120%, 0);
+    pointer-events: none;
+  }
+
+  html.is-kb-open .tab-pane {
+    padding-bottom: 18px;
+  }
+}
+
+/* Desktop & Tablet (>= 820px): keep natural document scrolling intact */
+@media (min-width: 820px) {
+  .liquid-tabbar-wrap {
+    display: none;
+  }
+
+  .app:not(.is-focus) {
+    --tab: 0px;
+    padding-bottom: 0;
+  }
+
+  .topbar {
+    background: var(--lg-bg-topbar);
+    backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+    -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+    border-bottom: 0.5px solid var(--lg-border-subtle);
+  }
+}
+
+/* ==========================================================================
+   iOS 26 Liquid Glass Floating Bottom Tab Bar
+   ========================================================================== */
 
 .liquid-tabbar-wrap {
   position: fixed;
@@ -6,19 +387,23 @@
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 0 16px max(12px, env(safe-area-inset-bottom));
+  padding: 0 max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
   pointer-events: none;
   display: flex;
   justify-content: center;
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  contain: layout style;
 }
 
 .liquid-tabbar {
   --tab-count: 4;
-  --tab-pos: 0;
   pointer-events: auto;
   position: relative;
   width: 100%;
-  max-width: 410px;
+  max-width: 404px;
   display: grid;
   grid-template-columns: repeat(var(--tab-count), 1fr);
   padding: 5px 6px;
@@ -27,79 +412,93 @@
   user-select: none;
   -webkit-user-select: none;
 
-  /* Light liquid glass surface */
+  background: var(--lg-bg-bar);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) contrast(var(--lg-contrast));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) contrast(var(--lg-contrast));
+  border: 0.5px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-bar);
+}
+
+/* Subtle top directional specular rim across the outer glass capsule */
+.liquid-tabbar::before {
+  content: "";
+  position: absolute;
+  inset: 0.5px 14px auto 14px;
+  height: 1px;
+  border-radius: 999px;
   background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(250, 247, 240, 0.56) 55%,
-    rgba(244, 239, 230, 0.64) 100%
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 28%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 255, 255, 0.55) 72%,
+    transparent 100%
   );
-  backdrop-filter: blur(26px) saturate(210%) contrast(1.04);
-  -webkit-backdrop-filter: blur(26px) saturate(210%) contrast(1.04);
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  box-shadow:
-    0 12px 32px rgba(20, 24, 40, 0.14),
-    0 2px 8px rgba(20, 24, 40, 0.08),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
-    inset 0 -1px 1.5px rgba(26, 32, 53, 0.08);
-  transition: transform 0.28s cubic-bezier(0.22, 1.25, 0.36, 1);
+  opacity: 0.72;
+  pointer-events: none;
 }
 
-.liquid-tabbar.is-dragging {
-  transform: scale(1.018);
+/* Pointer-following specular sheen (clipped inside capsule, GPU transform only) */
+.liquid-sheen-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
 }
 
-/* Specular liquid droplet indicator */
+.liquid-bar-sheen {
+  position: absolute;
+  top: -36px;
+  left: -68px;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  background: var(--lg-sheen);
+  pointer-events: none;
+}
+
+/* Specular liquid droplet indicator (position & liquid stretch driven by Motion) */
 .liquid-pill {
   position: absolute;
   top: 5px;
   bottom: 5px;
   left: 6px;
-  width: calc((100% - 12px) / var(--tab-count));
   border-radius: 999px;
   pointer-events: none;
-  transform: translate3d(calc(var(--tab-pos) * 100%), 0, 0);
-  transition:
-    transform 0.38s cubic-bezier(0.22, 1.28, 0.36, 1),
-    box-shadow 0.25s ease,
-    background 0.25s ease;
-  background: linear-gradient(
-    165deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(255, 255, 255, 0.62) 48%,
-    rgba(245, 240, 232, 0.78) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow:
-    0 4px 14px rgba(26, 32, 53, 0.1),
-    inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    inset 0 -1.5px 3px rgba(196, 87, 58, 0.08);
+  z-index: 0;
+  background: var(--lg-bg-pill);
+  border: 0.5px solid var(--lg-border-pill);
+  box-shadow: var(--lg-shadow-pill);
   overflow: hidden;
+  transition:
+    background 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.liquid-tabbar.is-dragging .liquid-pill {
+  background: var(--lg-bg-pill-drag);
+  box-shadow: var(--lg-shadow-pill-drag);
 }
 
 .liquid-pill-specular {
   position: absolute;
-  inset: 1px 10% auto 10%;
+  inset: 1px 12% auto 12%;
   height: 44%;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+  background: var(--lg-specular-top);
   pointer-events: none;
 }
 
-.liquid-tabbar.is-dragging .liquid-pill {
-  transition: box-shadow 0.18s ease, background 0.18s ease;
-  transform: translate3d(calc(var(--tab-pos) * 100%), 0, 0) scale(1.09, 1.07);
-  background: linear-gradient(
-    165deg,
-    rgba(255, 255, 255, 0.88) 0%,
-    rgba(255, 255, 255, 0.42) 52%,
-    rgba(255, 255, 255, 0.74) 100%
-  );
-  box-shadow:
-    0 8px 22px rgba(26, 32, 53, 0.16),
-    0 0 0 1px rgba(255, 255, 255, 0.8),
-    inset 0 2px 3px rgba(255, 255, 255, 1),
-    inset 0 -2px 5px rgba(26, 32, 53, 0.1);
+.liquid-pill-rim {
+  position: absolute;
+  inset: auto 18% 1px 18%;
+  height: 28%;
+  border-radius: 999px;
+  background: var(--lg-specular-bottom);
+  pointer-events: none;
 }
 
 .liquid-tab {
@@ -112,121 +511,205 @@
   padding: 7px 0 5px;
   font-size: 10.5px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--ink-3);
   border-radius: 999px;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    color 0.2s ease,
-    transform 0.24s cubic-bezier(0.22, 1.28, 0.36, 1);
+  transition: color 0.18s ease;
+}
+
+.liquid-tab-icon {
+  display: grid;
+  place-items: center;
+  transition: transform 0.22s cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+.liquid-tab-label {
+  line-height: 1.15;
 }
 
 .liquid-tab.is-on {
   color: var(--ink);
-  transform: scale(1.04);
+}
+
+.liquid-tab.is-on .liquid-tab-icon {
+  transform: scale(1.07);
 }
 
 .liquid-tab.is-on svg {
   color: var(--terra);
 }
 
-/* Dark theme liquid glass */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .liquid-tabbar {
-    background: linear-gradient(
-      180deg,
-      rgba(34, 42, 68, 0.68) 0%,
-      rgba(20, 26, 46, 0.62) 60%,
-      rgba(15, 20, 36, 0.72) 100%
-    );
-    border-color: rgba(255, 255, 255, 0.18);
-    box-shadow:
-      0 14px 36px rgba(0, 0, 0, 0.48),
-      0 2px 10px rgba(0, 0, 0, 0.3),
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.26),
-      inset 0 -1px 2px rgba(0, 0, 0, 0.35);
+.liquid-tab:focus-visible {
+  outline: 2px solid var(--terra);
+  outline-offset: -2px;
+}
+
+/* ==========================================================================
+   Global Liquid Glass Surfaces (Sheets, Popovers, Search, Controls, Toasts)
+   ========================================================================== */
+
+/* Shared glass surface utility for popovers, command palette, ambience picker */
+.lg-surface {
+  background: var(--lg-bg-surface) !important;
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) contrast(var(--lg-contrast));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) contrast(var(--lg-contrast));
+  border: 0.5px solid var(--lg-border) !important;
+  box-shadow: var(--lg-shadow-surface) !important;
+}
+
+/* Sheet backdrop: clean dim scrim ONLY (no double backdrop-filter with .sheet) */
+.sheet-root {
+  background: transparent;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--lg-scrim);
+}
+
+.sheet {
+  position: relative;
+  z-index: 1;
+  background: var(--lg-bg-surface);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  border: 0.5px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-surface);
+}
+
+/* Palette backdrop (single dim layer, no double blur) */
+.palette-root {
+  background: transparent;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--lg-scrim);
+}
+
+.palette {
+  position: relative;
+  z-index: 1;
+}
+
+/* Search pill & Atlas search input glass polish */
+.search-pill {
+  background: var(--lg-bg-control);
+  border-color: var(--lg-border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.search-pill:hover {
+  background: var(--lg-bg-control-hover);
+}
+
+.atlas .search {
+  background: var(--lg-bg-control);
+  border-color: var(--lg-border-subtle);
+  backdrop-filter: blur(var(--lg-blur-sm)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(160%);
+}
+
+/* Segmented controls */
+.segmented {
+  background: var(--lg-bg-control);
+  border: 0.5px solid var(--lg-border-subtle);
+}
+
+/* Floating Audio Listen Bar (Atlas) & Lookup Popover */
+.listen-bar {
+  background: var(--lg-bg-surface);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  border: 0.5px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-surface);
+}
+
+.lookup-pop {
+  background: var(--lg-bg-surface);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  border: 0.5px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-surface);
+}
+
+/* Toasts */
+.toast {
+  background: var(--lg-bg-surface);
+  color: var(--ink);
+  backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+  border: 0.5px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-bar);
+}
+
+/* Tactile active feedback on touch devices */
+@media (pointer: coarse) {
+  .btn:not(:disabled):active,
+  .mode-card:not(:disabled):active,
+  .icon-btn:not(:disabled):active {
+    transform: scale(0.97);
+    transition: transform 0.1s ease;
   }
-  :root:not([data-theme="light"]) .liquid-pill {
-    background: linear-gradient(
-      165deg,
-      rgba(255, 255, 255, 0.24) 0%,
-      rgba(255, 255, 255, 0.1) 50%,
-      rgba(255, 255, 255, 0.16) 100%
-    );
-    border-color: rgba(255, 255, 255, 0.34);
-    box-shadow:
-      0 4px 16px rgba(0, 0, 0, 0.34),
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
-      inset 0 -1px 3px rgba(0, 0, 0, 0.24);
+}
+
+/* ==========================================================================
+   Fallbacks & Accessibility
+   ========================================================================== */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --lg-bg-topbar: rgba(246, 241, 231, 0.96);
+    --lg-bg-bar: rgba(252, 249, 243, 0.95);
+    --lg-bg-surface: rgba(252, 249, 243, 0.98);
+    --lg-bg-pill: rgba(255, 255, 255, 0.98);
   }
-  :root:not([data-theme="light"]) .liquid-pill-specular {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0));
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --lg-bg-topbar: rgba(13, 17, 32, 0.96);
+      --lg-bg-bar: rgba(22, 28, 48, 0.95);
+      --lg-bg-surface: rgba(22, 28, 48, 0.98);
+      --lg-bg-pill: rgba(52, 62, 96, 0.95);
+    }
   }
-  :root:not([data-theme="light"]) .liquid-tabbar.is-dragging .liquid-pill {
-    box-shadow:
-      0 10px 26px rgba(0, 0, 0, 0.45),
-      0 0 0 1px rgba(255, 255, 255, 0.42),
-      inset 0 2px 3px rgba(255, 255, 255, 0.55);
+
+  :root[data-theme="dark"] {
+    --lg-bg-topbar: rgba(13, 17, 32, 0.96);
+    --lg-bg-bar: rgba(22, 28, 48, 0.95);
+    --lg-bg-surface: rgba(22, 28, 48, 0.98);
+    --lg-bg-pill: rgba(52, 62, 96, 0.95);
   }
 }
 
-:root[data-theme="dark"] .liquid-tabbar {
-  background: linear-gradient(
-    180deg,
-    rgba(34, 42, 68, 0.68) 0%,
-    rgba(20, 26, 46, 0.62) 60%,
-    rgba(15, 20, 36, 0.72) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.18);
-  box-shadow:
-    0 14px 36px rgba(0, 0, 0, 0.48),
-    0 2px 10px rgba(0, 0, 0, 0.3),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.26),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.35);
-}
-
-:root[data-theme="dark"] .liquid-pill {
-  background: linear-gradient(
-    165deg,
-    rgba(255, 255, 255, 0.24) 0%,
-    rgba(255, 255, 255, 0.1) 50%,
-    rgba(255, 255, 255, 0.16) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.34);
-  box-shadow:
-    0 4px 16px rgba(0, 0, 0, 0.34),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
-    inset 0 -1px 3px rgba(0, 0, 0, 0.24);
-}
-
-:root[data-theme="dark"] .liquid-pill-specular {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0));
-}
-
-:root[data-theme="dark"] .liquid-tabbar.is-dragging .liquid-pill {
-  box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.45),
-    0 0 0 1px rgba(255, 255, 255, 0.42),
-    inset 0 2px 3px rgba(255, 255, 255, 0.55);
-}
-
-/* Give page content extra bottom clearance for the floating capsule */
-.app:not(.is-focus) {
-  --tab: calc(88px + env(safe-area-inset-bottom));
-  padding-bottom: var(--tab);
-}
-
-@media (min-width: 820px) {
-  .liquid-tabbar-wrap {
+@media (prefers-reduced-motion: reduce) {
+  .liquid-sheen-clip {
     display: none;
   }
-  .app:not(.is-focus) {
-    --tab: 0px;
-    padding-bottom: 0;
+
+  .liquid-tab-icon,
+  .liquid-tabbar-wrap,
+  .liquid-pill {
+    transition: none !important;
   }
 }
 
-/* Cloud Sync card styling */
+/* ==========================================================================
+   Cloud Sync Card Styling (Me Page)
+   ========================================================================== */
+
 .cloud-sync {
   margin-top: 18px;
   padding-top: 18px;

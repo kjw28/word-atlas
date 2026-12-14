@@ -69,8 +69,10 @@ function readView(): View {
 
 export function AtlasPage({
   route,
+  active = true,
 }: {
   route: Extract<Route, { page: "atlas" }>;
+  active?: boolean;
 }) {
   const atlas = useAtlas();
   const progress = useStore((s) => s.progress);
@@ -474,7 +476,7 @@ export function AtlasPage({
           <Suspense
             fallback={<div className="galaxy galaxy-full" aria-busy="true" />}
           >
-            <Galaxy mode="full" focus={galaxyFocusId} />
+            <Galaxy mode="full" focus={galaxyFocusId} paused={!active} />
           </Suspense>
           {hasQuery && (
             <aside className="galaxy-matches" aria-label="星图搜索匹配">
@@ -558,6 +560,7 @@ export function AtlasPage({
           cards={cards}
           knownSet={knownSet}
           query={deferredQ}
+          active={active}
         />
       ) : (
         <VirtualList
@@ -565,6 +568,7 @@ export function AtlasPage({
           cards={cards}
           knownSet={knownSet}
           query={deferredQ}
+          active={active}
         />
       )}
 
@@ -671,19 +675,27 @@ function useWindowRange(
   rowHeight: number,
   rows: number,
   overscan = 4,
+  active = true,
 ) {
   const [range, setRange] = useState<[number, number]>([0, 12]);
   useLayoutEffect(() => {
+    if (!active) return;
     let raf = 0;
+    const el0 = container.current;
+    const scroller = el0?.closest<HTMLElement>(".tab-pane") ?? null;
     const update = () => {
       raf = 0;
       const el = container.current;
       if (!el) return;
-      const top = el.getBoundingClientRect().top;
-      const first = Math.max(0, Math.floor(-top / rowHeight) - overscan);
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      const paneRect = scroller ? scroller.getBoundingClientRect() : null;
+      const viewTop = paneRect ? paneRect.top : 0;
+      const viewBottom = paneRect ? paneRect.bottom : window.innerHeight;
+      const first = Math.max(0, Math.floor((viewTop - rect.top) / rowHeight) - overscan);
       const last = Math.min(
         rows,
-        Math.ceil((window.innerHeight - top) / rowHeight) + overscan,
+        Math.ceil((viewBottom - rect.top) / rowHeight) + overscan,
       );
       setRange((r) => (r[0] === first && r[1] === last ? r : [first, last]));
     };
@@ -693,25 +705,31 @@ function useWindowRange(
     update();
     window.addEventListener("scroll", on, { passive: true });
     window.addEventListener("resize", on);
+    scroller?.addEventListener("scroll", on, { passive: true });
     return () => {
       window.removeEventListener("scroll", on);
       window.removeEventListener("resize", on);
+      scroller?.removeEventListener("scroll", on);
       cancelAnimationFrame(raf);
     };
-  }, [container, rowHeight, rows, overscan]);
+  }, [container, rowHeight, rows, overscan, active]);
   return range;
 }
 
-function useWidth(ref: React.RefObject<HTMLDivElement | null>) {
+function useWidth(ref: React.RefObject<HTMLDivElement | null>, active = true) {
   const [w, setW] = useState(0);
   useLayoutEffect(() => {
+    if (!active) return;
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
+    const ro = new ResizeObserver(([e]) => {
+      if (e.contentRect.width > 0) setW(e.contentRect.width);
+    });
     ro.observe(el);
-    setW(el.getBoundingClientRect().width);
+    const cur = el.getBoundingClientRect().width;
+    if (cur > 0) setW(cur);
     return () => ro.disconnect();
-  }, [ref]);
+  }, [ref, active]);
   return w;
 }
 
@@ -726,15 +744,17 @@ function VirtualGrid({
   cards,
   knownSet,
   query,
+  active,
 }: {
   items: WordRef[];
   cards: Record<string, { s: number; st: number }>;
   knownSet: Set<string>;
   query: string;
+  active: boolean;
 }) {
   const atlas = useAtlas();
   const box = useRef<HTMLDivElement>(null);
-  const width = useWidth(box);
+  const width = useWidth(box, active);
   const gap = width < 560 ? 10 : 16;
   const cols = Math.max(
     2,
@@ -743,7 +763,7 @@ function VirtualGrid({
   const cell = (width - gap * (cols - 1)) / cols;
   const rowH = cell + (width < 560 ? 62 : 74) + gap;
   const rows = Math.ceil(items.length / cols);
-  const [a, b] = useWindowRange(box, rowH, rows);
+  const [a, b] = useWindowRange(box, rowH, rows, 4, active);
   const visible: React.ReactNode[] = [];
   if (width > 0)
     for (let r = a; r < b; r++)
@@ -805,17 +825,19 @@ function VirtualList({
   cards,
   knownSet,
   query,
+  active,
 }: {
   items: WordRef[];
   cards: Record<string, { s: number; st: number }>;
   knownSet: Set<string>;
   query: string;
+  active: boolean;
 }) {
   const atlas = useAtlas();
   const accent = useStore((s) => s.settings.accent);
   const box = useRef<HTMLDivElement>(null);
   const rowH = 68;
-  const [a, b] = useWindowRange(box, rowH, items.length, 8);
+  const [a, b] = useWindowRange(box, rowH, items.length, 8, active);
   return (
     <div ref={box} className="vlist" style={{ height: items.length * rowH }}>
       {items.slice(a, b).map((w, i) => {

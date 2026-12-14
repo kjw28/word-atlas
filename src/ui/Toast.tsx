@@ -1,4 +1,6 @@
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useSyncExternalStore } from "react";
+import { EASE_FADE, SPRING_SNAP } from "../lib/springs";
 
 interface T {
   id: number;
@@ -20,6 +22,7 @@ export function toast(text: string, tone: T["tone"] = "info") {
 }
 
 export function Toasts() {
+  const reduced = useReducedMotion();
   const list = useSyncExternalStore(
     (f) => {
       subs.add(f);
@@ -29,11 +32,20 @@ export function Toasts() {
   );
   return (
     <div className="toasts" role="status" aria-live="polite">
-      {list.map((t) => (
-        <div key={t.id} className={`toast toast-${t.tone}`}>
-          {t.text}
-        </div>
-      ))}
+      <AnimatePresence initial={false}>
+        {list.map((t) => (
+          <m.div
+            key={t.id}
+            className={`toast toast-${t.tone}`}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
+            transition={reduced ? EASE_FADE : SPRING_SNAP}
+          >
+            {t.text}
+          </m.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }
