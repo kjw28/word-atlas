@@ -1,0 +1,272 @@
+/* iOS 26 Liquid Glass floating tab bar + specular glass surfaces */
+
+.liquid-tabbar-wrap {
+  position: fixed;
+  z-index: 35;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 16px max(12px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+
+.liquid-tabbar {
+  --tab-count: 4;
+  --tab-pos: 0;
+  pointer-events: auto;
+  position: relative;
+  width: 100%;
+  max-width: 410px;
+  display: grid;
+  grid-template-columns: repeat(var(--tab-count), 1fr);
+  padding: 5px 6px;
+  border-radius: 999px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+
+  /* Light liquid glass surface */
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(250, 247, 240, 0.56) 55%,
+    rgba(244, 239, 230, 0.64) 100%
+  );
+  backdrop-filter: blur(26px) saturate(210%) contrast(1.04);
+  -webkit-backdrop-filter: blur(26px) saturate(210%) contrast(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    0 12px 32px rgba(20, 24, 40, 0.14),
+    0 2px 8px rgba(20, 24, 40, 0.08),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -1px 1.5px rgba(26, 32, 53, 0.08);
+  transition: transform 0.28s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.liquid-tabbar.is-dragging {
+  transform: scale(1.018);
+}
+
+/* Specular liquid droplet indicator */
+.liquid-pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 6px;
+  width: calc((100% - 12px) / var(--tab-count));
+  border-radius: 999px;
+  pointer-events: none;
+  transform: translate3d(calc(var(--tab-pos) * 100%), 0, 0);
+  transition:
+    transform 0.38s cubic-bezier(0.22, 1.28, 0.36, 1),
+    box-shadow 0.25s ease,
+    background 0.25s ease;
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 255, 255, 0.62) 48%,
+    rgba(245, 240, 232, 0.78) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 4px 14px rgba(26, 32, 53, 0.1),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 3px rgba(196, 87, 58, 0.08);
+  overflow: hidden;
+}
+
+.liquid-pill-specular {
+  position: absolute;
+  inset: 1px 10% auto 10%;
+  height: 44%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.liquid-tabbar.is-dragging .liquid-pill {
+  transition: box-shadow 0.18s ease, background 0.18s ease;
+  transform: translate3d(calc(var(--tab-pos) * 100%), 0, 0) scale(1.09, 1.07);
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.42) 52%,
+    rgba(255, 255, 255, 0.74) 100%
+  );
+  box-shadow:
+    0 8px 22px rgba(26, 32, 53, 0.16),
+    0 0 0 1px rgba(255, 255, 255, 0.8),
+    inset 0 2px 3px rgba(255, 255, 255, 1),
+    inset 0 -2px 5px rgba(26, 32, 53, 0.1);
+}
+
+.liquid-tab {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  padding: 7px 0 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  border-radius: 999px;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 0.2s ease,
+    transform 0.24s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+
+.liquid-tab.is-on {
+  color: var(--ink);
+  transform: scale(1.04);
+}
+
+.liquid-tab.is-on svg {
+  color: var(--terra);
+}
+
+/* Dark theme liquid glass */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .liquid-tabbar {
+    background: linear-gradient(
+      180deg,
+      rgba(34, 42, 68, 0.68) 0%,
+      rgba(20, 26, 46, 0.62) 60%,
+      rgba(15, 20, 36, 0.72) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow:
+      0 14px 36px rgba(0, 0, 0, 0.48),
+      0 2px 10px rgba(0, 0, 0, 0.3),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.26),
+      inset 0 -1px 2px rgba(0, 0, 0, 0.35);
+  }
+  :root:not([data-theme="light"]) .liquid-pill {
+    background: linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.1) 50%,
+      rgba(255, 255, 255, 0.16) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.34);
+    box-shadow:
+      0 4px 16px rgba(0, 0, 0, 0.34),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
+      inset 0 -1px 3px rgba(0, 0, 0, 0.24);
+  }
+  :root:not([data-theme="light"]) .liquid-pill-specular {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0));
+  }
+  :root:not([data-theme="light"]) .liquid-tabbar.is-dragging .liquid-pill {
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, 0.45),
+      0 0 0 1px rgba(255, 255, 255, 0.42),
+      inset 0 2px 3px rgba(255, 255, 255, 0.55);
+  }
+}
+
+:root[data-theme="dark"] .liquid-tabbar {
+  background: linear-gradient(
+    180deg,
+    rgba(34, 42, 68, 0.68) 0%,
+    rgba(20, 26, 46, 0.62) 60%,
+    rgba(15, 20, 36, 0.72) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.48),
+    0 2px 10px rgba(0, 0, 0, 0.3),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.26),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="dark"] .liquid-pill {
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.34),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 3px rgba(0, 0, 0, 0.24);
+}
+
+:root[data-theme="dark"] .liquid-pill-specular {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0));
+}
+
+:root[data-theme="dark"] .liquid-tabbar.is-dragging .liquid-pill {
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.42),
+    inset 0 2px 3px rgba(255, 255, 255, 0.55);
+}
+
+/* Give page content extra bottom clearance for the floating capsule */
+.app:not(.is-focus) {
+  --tab: calc(88px + env(safe-area-inset-bottom));
+  padding-bottom: var(--tab);
+}
+
+@media (min-width: 820px) {
+  .liquid-tabbar-wrap {
+    display: none;
+  }
+  .app:not(.is-focus) {
+    --tab: 0px;
+    padding-bottom: 0;
+  }
+}
+
+/* Cloud Sync card styling */
+.cloud-sync {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.cloud-sync-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.cloud-sync-head .eyebrow {
+  margin: 0;
+}
+
+.cloud-sync-status {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.cloud-sync-fields {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.cloud-sync-fields label {
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.cloud-sync-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

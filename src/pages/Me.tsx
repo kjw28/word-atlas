@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAtlas } from "../atlas/context";
 import type { CustomDeckRecord } from "../atlas/custom";
 import type { Atlas } from "../atlas/types";
+import { CloudSync } from "../ui/CloudSync";
 import { CustomDecks } from "../ui/CustomDecks";
 import { exportAnkiCsv } from "../store/anki";
 import { applySpellSetting } from "../store/session";
@@ -20,12 +21,14 @@ export function Me({
   customDecks = [],
   onAddDeck = async () => {},
   onDeleteDeck = async () => {},
+  onDecksSynced = () => {},
 }: {
   privateAvailable: boolean;
   openAtlas?: Atlas | null;
   customDecks?: CustomDeckRecord[];
   onAddDeck?: (deck: CustomDeckRecord) => Promise<void>;
   onDeleteDeck?: (id: string) => Promise<void>;
+  onDecksSynced?: (decks: CustomDeckRecord[]) => void;
 }) {
   const atlas = useAtlas();
   const progress = useStore((s) => s.progress);
@@ -302,6 +305,7 @@ export function Me({
               </button>
             </div>
           )}
+          <CloudSync onDecksUpdated={onDecksSynced} />
           <OfflinePacks />
         </section>
       </div>

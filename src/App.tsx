@@ -9,6 +9,8 @@ import { closeWord, currentLocation, go, openWord, useLocation, type Route } fro
 import { Today } from "./pages/Today";
 import { cue } from "./lib/sound";
 import { store, useStore } from "./store/store";
+import { loadSyncConfig, syncWithGist } from "./store/sync";
+import { LiquidTabBar } from "./ui/LiquidTabBar";
 import { EntryView } from "./ui/EntryView";
 import { AmbienceController, AmbiencePicker } from "./ui/Ambience";
 import { Logo } from "./ui/Logo";
@@ -90,6 +92,31 @@ export default function App() {
     }
   }, []);
 
+  const handleDecksSynced = useCallback((nextDecks: CustomDeckRecord[]) => {
+    setCustomDecks(nextDecks);
+  }, []);
+
+  useEffect(() => {
+    if (!open || !decksLoaded) return;
+    let inflight = false;
+    const tryAutoSync = () => {
+      const cfg = loadSyncConfig();
+      if (!cfg.autoSync || !cfg.token || !cfg.gistId || inflight) return;
+      inflight = true;
+      void syncWithGist(cfg, handleDecksSynced)
+        .catch(() => {})
+        .finally(() => {
+          inflight = false;
+        });
+    };
+    tryAutoSync();
+    const onVis = () => {
+      if (document.visibilityState === "visible") tryAutoSync();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [open, decksLoaded, handleDecksSynced]);
+
   useEffect(() => {
     if (!open || !decksLoaded) return;
     let next: Atlas = open;
@@ -128,7 +155,7 @@ export default function App() {
     );
   return (
     <AtlasContext.Provider value={atlas}>
-      <Shell privateAvailable={!!priv} openAtlas={open} customDecks={customDecks} onAddDeck={handleAddDeck} onDeleteDeck={handleDeleteDeck} />
+      <Shell privateAvailable={!!priv} openAtlas={open} customDecks={customDecks} onAddDeck={handleAddDeck} onDeleteDeck={handleDeleteDeck} onDecksSynced={handleDecksSynced} />
     </AtlasContext.Provider>
   );
 }
@@ -139,12 +166,14 @@ function Shell({
   customDecks,
   onAddDeck,
   onDeleteDeck,
+  onDecksSynced,
 }: {
   privateAvailable: boolean;
   openAtlas: Atlas | null;
   customDecks: CustomDeckRecord[];
   onAddDeck: (deck: CustomDeckRecord) => Promise<void>;
   onDeleteDeck: (id: string) => Promise<void>;
+  onDecksSynced: (decks: CustomDeckRecord[]) => void;
 }) {
   const { route, word } = useLocation();
   const onboarded = useStore((s) => s.settings.onboarded);
@@ -218,7 +247,7 @@ function Shell({
           {route.page === "atlas" && <AtlasPage route={route} />}
           {route.page === "learn" && <Learn />}
           {route.page === "practice" && <Practice />}
-          {route.page === "me" && <Me privateAvailable={privateAvailable} openAtlas={openAtlas} customDecks={customDecks} onAddDeck={onAddDeck} onDeleteDeck={onDeleteDeck} />}
+          {route.page === "me" && <Me privateAvailable={privateAvailable} openAtlas={openAtlas} customDecks={customDecks} onAddDeck={onAddDeck} onDeleteDeck={onDeleteDeck} onDecksSynced={onDecksSynced} />}
           {route.page === "about" && <About />}
         </Suspense>
       </main>
@@ -236,16 +265,7 @@ function Shell({
         </footer>
       )}
 
-      {!focus && (
-        <nav className="tabbar" aria-label="主导航">
-          {NAV.map(({ page, label, icon: Icon }) => (
-            <a key={page} href={page === "today" ? "#/" : `#/${page}`} className={route.page === page ? "is-on" : ""} aria-current={route.page === page ? "page" : undefined}>
-              <Icon size={22} strokeWidth={route.page === page ? 2.1 : 1.7} />
-              <span>{label}</span>
-            </a>
-          ))}
-        </nav>
-      )}
+      {!focus && <LiquidTabBar items={NAV} activePage={route.page} />}
 
       <WordSheet id={word} />
       <Palette open={palette} onClose={() => setPalette(false)} />
