@@ -1,6 +1,7 @@
 import { BookOpen, ChevronLeft, ChevronRight, Compass, Github, Keyboard, Moon, Search, Sun, User } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { AtlasContext, useAtlas, useEntry } from "./atlas/context";
+import { buildCustomAtlas, isCustomDatasetId, loadCustomDecks, saveCustomDecks, type CustomDeckRecord } from "./atlas/custom";
 import { loadOpenAtlas, loadPrivateAtlas } from "./atlas/data";
 import type { Atlas } from "./atlas/types";
 import { REPO_URL } from "./config";
@@ -47,11 +48,20 @@ export default function App() {
   const [atlas, setAtlas] = useState<Atlas | null>(null);
   const [open, setOpen] = useState<Atlas | null>(null);
   const [priv, setPriv] = useState<Atlas | null>(null);
+  const [customDecks, setCustomDecks] = useState<CustomDeckRecord[]>([]);
+  const [decksLoaded, setDecksLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dataset = useStore((s) => s.settings.dataset);
   useTheme();
 
   useEffect(() => {
+    loadCustomDecks().then(
+      (list) => {
+        setCustomDecks(list);
+        setDecksLoaded(true);
+      },
+      () => setDecksLoaded(true),
+    );
     loadOpenAtlas().then(
       (a) => {
         setOpen(a);
@@ -61,13 +71,43 @@ export default function App() {
     );
   }, []);
 
+  const handleAddDeck = useCallback(async (deck: CustomDeckRecord) => {
+    setCustomDecks((prev) => {
+      const next = [deck, ...prev.filter((d) => d.id !== deck.id)];
+      void saveCustomDecks(next);
+      return next;
+    });
+  }, []);
+
+  const handleDeleteDeck = useCallback(async (id: string) => {
+    setCustomDecks((prev) => {
+      const next = prev.filter((d) => d.id !== id);
+      void saveCustomDecks(next);
+      return next;
+    });
+    if (store.get().settings.dataset === id) {
+      store.settings({ dataset: "open" });
+    }
+  }, []);
+
   useEffect(() => {
-    const next = dataset === "private" && priv ? priv : open;
-    if (next && next !== atlas) {
+    if (!open || !decksLoaded) return;
+    let next: Atlas = open;
+    if (dataset === "private" && priv) {
+      next = priv;
+    } else if (isCustomDatasetId(dataset)) {
+      const found = customDecks.find((d) => d.id === dataset);
+      if (found) {
+        next = buildCustomAtlas(found, open).atlas;
+      } else {
+        store.settings({ dataset: "open" });
+      }
+    }
+    if (!atlas || next.id !== atlas.id || next.count !== atlas.count) {
       store.useDataset(next.id);
       setAtlas(next);
     }
-  }, [dataset, open, priv, atlas]);
+  }, [dataset, open, priv, customDecks, decksLoaded, atlas]);
 
   if (error)
     return (
@@ -88,12 +128,24 @@ export default function App() {
     );
   return (
     <AtlasContext.Provider value={atlas}>
-      <Shell privateAvailable={!!priv} />
+      <Shell privateAvailable={!!priv} openAtlas={open} customDecks={customDecks} onAddDeck={handleAddDeck} onDeleteDeck={handleDeleteDeck} />
     </AtlasContext.Provider>
   );
 }
 
-function Shell({ privateAvailable }: { privateAvailable: boolean }) {
+function Shell({
+  privateAvailable,
+  openAtlas,
+  customDecks,
+  onAddDeck,
+  onDeleteDeck,
+}: {
+  privateAvailable: boolean;
+  openAtlas: Atlas | null;
+  customDecks: CustomDeckRecord[];
+  onAddDeck: (deck: CustomDeckRecord) => Promise<void>;
+  onDeleteDeck: (id: string) => Promise<void>;
+}) {
   const { route, word } = useLocation();
   const onboarded = useStore((s) => s.settings.onboarded);
   const theme = useStore((s) => s.settings.theme);
@@ -166,7 +218,7 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
           {route.page === "atlas" && <AtlasPage route={route} />}
           {route.page === "learn" && <Learn />}
           {route.page === "practice" && <Practice />}
-          {route.page === "me" && <Me privateAvailable={privateAvailable} />}
+          {route.page === "me" && <Me privateAvailable={privateAvailable} openAtlas={openAtlas} customDecks={customDecks} onAddDeck={onAddDeck} onDeleteDeck={onDeleteDeck} />}
           {route.page === "about" && <About />}
         </Suspense>
       </main>

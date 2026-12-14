@@ -60,7 +60,7 @@ export interface WordRef {
 export interface Atlas {
   id: string;
   name: string;
-  kind: "open" | "private";
+  kind: "open" | "private" | "custom";
   count: number;
   examples: number;
   illustrated: number;

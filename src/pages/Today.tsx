@@ -110,6 +110,11 @@ export function Today({ paused = false }: { paused?: boolean }) {
       <header className="greet">
         <p className="eyebrow">
           {now.getMonth() + 1}月{now.getDate()}日 · 星期{"日一二三四五六"[now.getDay()]}
+          {atlas.kind === "custom" && (
+            <>
+              {" "}· <a href="#/me" style={{ color: "var(--terra)", textDecoration: "none" }}>{atlas.name}</a>
+            </>
+          )}
         </p>
         <h1 className="display">{greeting(now.getHours())}，探索者。</h1>
       </header>

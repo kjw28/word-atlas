@@ -1,6 +1,9 @@
 import { Download, FileSpreadsheet, RotateCcw, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAtlas } from "../atlas/context";
+import type { CustomDeckRecord } from "../atlas/custom";
+import type { Atlas } from "../atlas/types";
+import { CustomDecks } from "../ui/CustomDecks";
 import { exportAnkiCsv } from "../store/anki";
 import { applySpellSetting } from "../store/session";
 import { isMastered } from "../store/srs";
@@ -11,7 +14,19 @@ import { toast } from "../ui/Toast";
 import "../styles/me-extras.css";
 import { streakOf } from "./Today";
 
-export function Me({ privateAvailable }: { privateAvailable: boolean }) {
+export function Me({
+  privateAvailable,
+  openAtlas = null,
+  customDecks = [],
+  onAddDeck = async () => {},
+  onDeleteDeck = async () => {},
+}: {
+  privateAvailable: boolean;
+  openAtlas?: Atlas | null;
+  customDecks?: CustomDeckRecord[];
+  onAddDeck?: (deck: CustomDeckRecord) => Promise<void>;
+  onDeleteDeck?: (id: string) => Promise<void>;
+}) {
   const atlas = useAtlas();
   const progress = useStore((s) => s.progress);
   const settings = useStore((s) => s.settings);
@@ -112,6 +127,8 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
       <section className="panel starlight-panel">
         <Heatmap days={progress.days} />
       </section>
+
+      <CustomDecks openAtlas={openAtlas} decks={customDecks} onAddDeck={onAddDeck} onDeleteDeck={onDeleteDeck} />
 
       <div className="me-grid">
         <section className="panel">

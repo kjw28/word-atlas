@@ -539,3 +539,140 @@
     font-size: 11.5px;
   }
 }
+
+/* ---------- Custom Decks & Wordlist Import ---------- */
+
+.custom-decks {
+  margin-bottom: 18px;
+}
+
+.custom-decks-head .eyebrow {
+  margin-bottom: 6px;
+}
+
+.deck-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.deck-card {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  transition: border-color 0.18s var(--ease), background-color 0.18s var(--ease);
+}
+
+.deck-card.is-active {
+  border-color: var(--terra);
+  background: color-mix(in oklab, var(--terra) 8%, var(--card-2));
+}
+
+.deck-select {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 4px;
+}
+
+.deck-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.deck-title-row strong {
+  font-weight: 600;
+}
+
+.deck-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--sage-soft);
+  color: var(--sage-ink);
+}
+
+.deck-select small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.deck-del {
+  align-self: center;
+  flex-shrink: 0;
+  color: var(--ink-3);
+}
+
+.deck-del:hover {
+  color: var(--terra);
+}
+
+.custom-decks-actions {
+  margin-top: 4px;
+}
+
+.deck-paste-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: var(--r);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+
+.deck-input,
+.deck-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.deck-textarea {
+  resize: vertical;
+  font-family: var(--mono);
+  line-height: 1.5;
+}
+
+.deck-paste-foot {
+  display: flex;
+  gap: 8px;
+}
+
+.deck-hint {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+}
+
+.deck-hint code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--paper-2);
+}
